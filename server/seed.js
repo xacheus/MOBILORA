@@ -114,12 +114,46 @@ try {
        { name: 'council-letter.jpg', path: '/uploads/documents/demo-letter-1.jpg', uploadedAt: daysAgo(2) }]],
     ['chanda', 'driver', null, 'Airport transfer and city rides in Lusaka. Clean sedan, professional service.', 'Lusaka, Ndola', 'verified', []]
   ];
+  /* Demo documents per provider kind — mirrors VERIFICATION_REQUIREMENTS so the
+     verification centre shows a coherent story for seeded accounts. */
+  const DEMO_DOCS = {
+    driver: [['nrc', 'NRC front', 'demo-nrc-1.jpg'], ['drivers_licence', "Driver's licence (class C)", 'demo-licence-1.jpg'], ['police_clearance', 'Police clearance certificate', 'demo-police-1.jpg']],
+    vehicle_owner: [['nrc', 'NRC front', 'demo-nrc-1.jpg'], ['vehicle_logbook', 'Vehicle logbook — key page', 'demo-logbook-1.jpg']],
+    landlord: [['nrc', 'NRC front', 'demo-nrc-1.jpg'], ['certificate', 'Council rateable receipt', 'demo-letter-1.jpg']],
+    property_agent: [['nrc', 'NRC front', 'demo-nrc-1.jpg'], ['business_reg', 'PACRA business registration', 'demo-pacra-1.jpg']],
+  };
+  const inferType = (filename = '') => {
+    const s = String(filename).toLowerCase();
+    if (/\bnrc\b|national.?id|identity/.test(s)) return 'nrc';
+    if (/licen[sc]e|driv/.test(s)) return 'drivers_licence';
+    if (/logbook|vehicle.*reg|reg.*book/.test(s)) return 'vehicle_logbook';
+    if (/police|clearance/.test(s)) return 'police_clearance';
+    if (/certificat|diploma|college|rateable|letter/.test(s)) return 'certificate';
+    if (/business|pacra|registration|cert.*inc/.test(s)) return 'business_reg';
+    if (/bank|statement/.test(s)) return 'bank_statement';
+    return 'other';
+  };
+
   const pid = {};
   for (const [u, kind, biz, about, areas, status, docs] of profiles) {
     const info = db.prepare(`INSERT INTO provider_profiles (user_id, kind, business_name, about, service_areas, status, documents, created_at)
                              VALUES (?,?,?,?,?,?,?,?)`)
       .run(uid[u], kind, biz, about, areas, status, J(docs), daysAgo(100));
     pid[`${u}:${kind}`] = info.lastInsertRowid;
+
+    // Document-level history for the new verification pipeline. Verified demo
+    // providers get their required documents pre-approved; explicit docs (Faith)
+    // land as 'submitted' for the pending review queue.
+    const docStatus = status === 'verified' ? 'approved' : 'submitted';
+    const rows = docs.length
+      ? docs.map((d) => [inferType(d.name), d.name, String(d.path || '').split('/').pop()])
+      : (DEMO_DOCS[kind] || []).map(([type, label, file]) => [type, label, file]);
+    const insDoc = db.prepare(`INSERT INTO provider_documents (profile_id, user_id, doc_type, label, filename, status, created_at, reviewed_at)
+                               VALUES (?,?,?,?,?,?,?,?)`);
+    for (const [type, label, file] of rows) {
+      insDoc.run(info.lastInsertRowid, uid[u], type, label, file, docStatus,
+        daysAgo(100), docStatus === 'approved' ? daysAgo(98) : null);
+    }
   }
 
   /* ---------------- Vehicles ---------------- */

@@ -572,3 +572,38 @@ addColumnIfMissing('bookings', 'service_fee', 'REAL NOT NULL DEFAULT 0');
 addColumnIfMissing('bookings', 'customer_total', 'REAL');
 addColumnIfMissing('bookings', 'provider_receives', 'REAL');
 addColumnIfMissing('bookings', 'assigned_provider_id', 'INTEGER');
+
+/* Backfill provider_documents from the legacy provider_profiles.documents JSON
+   so pre-upgrade (and seeded) profiles have document-level review history.
+   Per-profile guard keeps this idempotent and safe alongside new uploads.
+   Mirrors inferDocType() in lib/verification.js (db.js cannot import it —
+   lib/verification imports db). */
+try {
+  const inferType = (filename = '') => {
+    const s = String(filename).toLowerCase();
+    if (/\bnrc\b|national.?id|identity/.test(s)) return 'nrc';
+    if (/licen[sc]e|driv/.test(s)) return 'drivers_licence';
+    if (/logbook|vehicle.*reg|reg.*book/.test(s)) return 'vehicle_logbook';
+    if (/police|clearance/.test(s)) return 'police_clearance';
+    if (/certificat|diploma|college/.test(s)) return 'certificate';
+    if (/business|pacra|registration|cert.*inc/.test(s)) return 'business_reg';
+    if (/bank|statement/.test(s)) return 'bank_statement';
+    return 'other';
+  };
+  const profiles = db.prepare(`SELECT p.id, p.user_id, p.documents, p.status FROM provider_profiles p
+                               WHERE p.documents IS NOT NULL AND p.documents != '[]'`).all();
+  const hasDoc = db.prepare('SELECT 1 FROM provider_documents WHERE profile_id = ? LIMIT 1');
+  const insDoc = db.prepare(`INSERT INTO provider_documents (profile_id, user_id, doc_type, label, filename, status)
+                             VALUES (?, ?, ?, ?, ?, ?)`);
+  for (const p of profiles) {
+    if (hasDoc.get(p.id)) continue;
+    let docs = [];
+    try { docs = JSON.parse(p.documents || '[]'); } catch { continue; }
+    const status = p.status === 'verified' ? 'approved' : p.status === 'rejected' ? 'rejected' : 'submitted';
+    for (const d of docs) {
+      const name = d.name || d.path || 'document';
+      const filename = String(d.path || '').split('/').pop() || name;
+      insDoc.run(p.id, p.user_id, inferType(name), name, filename, status);
+    }
+  }
+} catch { /* non-fatal: backfill is best-effort */ }
