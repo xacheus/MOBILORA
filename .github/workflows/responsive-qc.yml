@@ -52,14 +52,14 @@ jobs:
         id: audit
         continue-on-error: true
         run: |
-          if [ "${{ inputs.shots }}" = "true" ]; then
+          if [ "${{ inputs.shots }}" = "true" ] || [ "${{ inputs.shots }}" = "True" ]; then
             node scripts/audit-responsive.mjs --base http://localhost:3000 --out qc-report --shots --shots-dir qc-shots
           else
             node scripts/audit-responsive.mjs --base http://localhost:3000 --out qc-report
           fi
 
       - name: Commit screenshots to the branch
-        if: inputs.shots == 'true' && github.event_name == 'workflow_dispatch'
+        if: github.event_name == 'workflow_dispatch' && inputs.shots
         env:
           GH_TOKEN: ${{ github.token }}
           BRANCH: ${{ github.head_ref || github.ref_name }}
