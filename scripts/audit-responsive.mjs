@@ -20,7 +20,7 @@
  * Exit code: 0 = clean, 1 = violations found. Writes <out>.md and <out>.json.
  */
 import { chromium } from 'playwright';
-import { writeFileSync } from 'node:fs';
+import { writeFileSync, mkdirSync } from 'node:fs';
 
 /* ---------- CLI ---------- */
 const argv = process.argv.slice(2);
@@ -31,6 +31,7 @@ const arg = (name, dflt) => {
 const BASE = arg('base', 'http://localhost:3000').replace(/\/$/, '');
 const WIDTHS = arg('widths', '360,390,412,768,1280,1920').split(',').map(Number);
 const OUT = arg('out', 'qc-report');
+const SHOTS = argv.includes('--shots') ? (arg('shots-dir', 'qc-shots')) : null;
 
 const PASSWORD = 'Password123!';
 const ROLES = [
@@ -89,6 +90,22 @@ const MEASURE = (allowList) => {
   return { pageOverflowX, offenders: offenders.slice(0, 8), imgOverflows: imgOverflows.slice(0, 5), bottomNav };
 };
 
+/* Screenshot pass: representative views for visual review (used with --shots). */
+const SHOT_PLAN = [
+  // [role, route, name, widths]
+  ['anonymous', '/', 'home', [390, 1280]],
+  ['anonymous', '/explore', 'explore', [390, 1280]],
+  ['anonymous', '/transport', 'search-transport', [390]],
+  ['anonymous', '/transport/1', 'detail-vehicle', [390, 1280]],
+  ['anonymous', '/properties', 'search-properties', [390]],
+  ['anonymous', '/properties/1', 'detail-property', [390]],
+  ['anonymous', '/login', 'login', [390]],
+  ['customer', '/bookings', 'bookings', [390]],
+  ['customer', '/messages', 'messages', [390]],
+  ['provider', '/dashboard', 'dashboard', [390, 1280]],
+  ['admin', '/admin', 'admin', [1280]],
+];
+
 /* ---------- Runner ---------- */
 const results = [];
 const browser = await chromium.launch({ args: ['--no-sandbox', '--disable-dev-shm-usage'] });
@@ -139,6 +156,27 @@ for (const role of ROLES) {
       console.log(`${mark} [${role.name}] ${route} @ ${width}${violations.length ? ' — ' + violations.join(' | ') : ''}`);
     }
   }
+
+  /* Screenshot pass for this role (reuses the authenticated context). */
+  if (SHOTS) {
+    mkdirSync(SHOTS, { recursive: true });
+    for (const [shotRole, route, name, widths] of SHOT_PLAN) {
+      if (shotRole !== role.name) continue;
+      for (const width of widths) {
+        await page.setViewportSize({ width, height: 900 });
+        try {
+          await page.goto(BASE + route, { waitUntil: 'domcontentloaded', timeout: 20000 });
+          await page.waitForLoadState('networkidle', { timeout: 5000 }).catch(() => {});
+          await page.waitForTimeout(700);   // let images/fonts settle
+          await page.screenshot({ path: `${SHOTS}/${name}-${width}.jpg`, fullPage: true, type: 'jpeg', quality: 72 });
+          console.log(`📸 ${name}-${width}.jpg`);
+        } catch (e) {
+          console.log(`📸 SKIP ${name}-${width}: ${String(e).split('\n')[0].slice(0, 80)}`);
+        }
+      }
+    }
+  }
+
   await ctx.close();
 }
 await browser.close();
