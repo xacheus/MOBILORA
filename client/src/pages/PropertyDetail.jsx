@@ -1,4 +1,4 @@
-/* Property detail — viewings, applications, messaging, favourites, reports. */
+/* Property detail — viewings, applications, messaging, saved listings, reports. */
 import React, { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {

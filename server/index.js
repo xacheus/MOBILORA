@@ -94,7 +94,7 @@ app.use('/uploads', express.static(UPLOAD_ROOT, {
 app.use('/uploads/documents', (_req, res) => res.status(403).json({ error: 'Private document.' }));
 
 /* Health & meta */
-app.get('/api/health', (_req, res) => res.json({ ok: true, service: 'mobilora', time: new Date().toISOString() }));
+app.get('/api/health', (_req, res) => res.json({ ok: true, service: 'moventra', time: new Date().toISOString() }));
 
 /* ---- Client (built PWA) ---- */
 if (fs.existsSync(DIST)) {

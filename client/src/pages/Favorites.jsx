@@ -17,7 +17,7 @@ export default function Favorites() {
     window.addEventListener('mobilora:fav', load);
     return () => window.removeEventListener('mobilora:fav', load);
   }, [user]);
-  if (!user) return <Empty title="Sign in to see your favourites" action={<Link className="btn btn-primary" to="/login">Sign in</Link>} />;
+  if (!user) return <Empty title="Sign in to see your saved listings" action={<Link className="btn btn-primary" to="/login">Sign in</Link>} />;
   if (!data) return <Spinner />;
   return (
     <div className="wrap" style={{ paddingTop: 22 }}>
