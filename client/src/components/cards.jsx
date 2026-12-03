@@ -2,11 +2,11 @@
 import React from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { MapPin, Heart, BedDouble, Bath, Users, Gauge } from 'lucide-react';
-import { api, fmtZMW, VEHICLE_CATEGORIES, PROPERTY_CATEGORIES, catLabel } from '../api.js';
+import { api, fmtZMW, VEHICLE_CATEGORIES, PROPERTY_CATEGORIES, catLabel, mediaUrl } from '../api.js';
 import { useAuth } from '../store.jsx';
 import { Badge, Stars, VerifiedBadge } from './ui.jsx';
 
-const cover = (photos) => photos?.[0] || null;
+const cover = (photos) => (photos?.[0] ? mediaUrl(photos[0]) : null);
 const unitSuffix = { trip: '/trip', day: '/day', km: '/km', hour: '/hour' };
 
 export function VehicleCard({ v }) {

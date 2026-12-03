@@ -14,10 +14,16 @@ export function signToken(user) {
 }
 
 export function setAuthCookie(res, token) {
+  // Same-site deployments (API + client on one origin, e.g. local dev or a
+  // single VPS) keep the stricter SameSite=Lax. Split deployments (Vercel
+  // frontend + separate API host) are cross-site, so cookies must be
+  // SameSite=None; Secure — which requires HTTPS (set COOKIE_SECURE=1).
+  const sameSite = process.env.COOKIE_SAMESITE === 'none' ? 'none' : 'lax';
+  const secure = process.env.COOKIE_SECURE === '1' || sameSite === 'none';
   res.cookie(COOKIE, token, {
     httpOnly: true,
-    sameSite: 'lax',
-    secure: process.env.COOKIE_SECURE === '1',
+    sameSite,
+    secure,
     maxAge: 7 * 24 * 3600 * 1000
   });
 }

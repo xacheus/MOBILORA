@@ -2,7 +2,7 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Building2, Plus, Pause, Play, Trash2, Sparkles, Eye, CalendarDays, FileText } from 'lucide-react';
-import { api, fmtZMW, fmtDate, PROPERTY_CATEGORIES, catLabel } from '../api.js';
+import { api, fmtZMW, fmtDate, PROPERTY_CATEGORIES, catLabel, mediaUrl } from '../api.js';
 import { useAuth, useLoc, useToast } from '../store.jsx';
 import { Badge, Empty, Field, Modal, PhotoUploader, Spinner, StatusPill } from '../components/ui.jsx';
 
@@ -170,7 +170,7 @@ export default function Landlord() {
                       <tr key={p.id}>
                         <td>
                           <div className="row" style={{ gap: 8 }}>
-                            {p.photos?.[0] && <img src={p.photos[0]} alt="" style={{ width: 46, height: 34, objectFit: 'cover', borderRadius: 6 }} />}
+                            {p.photos?.[0] && <img src={mediaUrl(p.photos[0])} alt="" style={{ width: 46, height: 34, objectFit: 'cover', borderRadius: 6 }} />}
                             <div>
                               <Link to={`/properties/${p.id}`}><strong className="small">{p.title}</strong></Link>
                               <div className="tiny muted">{p.town || p.location_name}</div>

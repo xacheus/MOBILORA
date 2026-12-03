@@ -29,6 +29,14 @@ For development with hot reload:
 npm run dev          # API on :3000 + Vite dev server on :5173 (proxies /api & /uploads)
 ```
 
+### Deployment
+
+The PWA is Vercel-ready (`vercel.json` included) and designed for a **split
+deployment**: static frontend on Vercel + the Express/SQLite API on any Node
+host (Railway, Render, Fly, VPS). Set `VITE_API_BASE` on Vercel, and
+`CORS_ORIGINS` + `COOKIE_SAMESITE=none` + `COOKIE_SECURE=1` on the API host.
+Full step-by-step: **[DEPLOYMENT.md](DEPLOYMENT.md)**.
+
 Requirements: **Node.js ≥ 22.5** (uses the built-in `node:sqlite` engine — no native compilation).
 
 ### Demo accounts (password for all: `Password123!`)

@@ -5,7 +5,7 @@ import {
   Truck, Building2, Wallet, Star, Plus, Pause, Play, Trash2,
   Sparkles, CreditCard, TrendingUp, CalendarDays
 } from 'lucide-react';
-import { api, fmtZMW, fmtDate, VEHICLE_CATEGORIES, catLabel } from '../api.js';
+import { api, fmtZMW, fmtDate, VEHICLE_CATEGORIES, catLabel, mediaUrl } from '../api.js';
 import { useAuth, useLoc, useToast } from '../store.jsx';
 import { Badge, Empty, Field, Modal, PhotoUploader, Spinner, StatusPill } from '../components/ui.jsx';
 
@@ -207,7 +207,7 @@ export default function Dashboard() {
                       <tr key={v.id}>
                         <td>
                           <div className="row" style={{ gap: 8 }}>
-                            {v.photos?.[0] && <img src={v.photos[0]} alt="" style={{ width: 46, height: 34, objectFit: 'cover', borderRadius: 6 }} />}
+                            {v.photos?.[0] && <img src={mediaUrl(v.photos[0])} alt="" style={{ width: 46, height: 34, objectFit: 'cover', borderRadius: 6 }} />}
                             <div>
                               <Link to={`/transport/${v.id}`}><strong className="small">{v.title}</strong></Link>
                               <div className="tiny muted">{v.location_name}</div>

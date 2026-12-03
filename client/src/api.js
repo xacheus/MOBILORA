@@ -1,11 +1,26 @@
-/* MOBILORA API client — same-origin fetch with cookies. */
+/* MOBILORA API client.
+ * Same-origin by default (single-host deploy or Vite dev proxy).
+ * For split deployments (e.g. Vercel frontend + separate API host) set
+ * VITE_API_BASE at build time, e.g. VITE_API_BASE=https://api.mobilora.zm */
+export const API_BASE = (import.meta.env.VITE_API_BASE || '').replace(/\/+$/, '');
+
+/** Prefix an API path with the configured base. */
+export const apiUrl = (p) => (API_BASE ? API_BASE + p : p);
+
+/** Resolve listing media / private document URLs against the API host.
+ *  Bundled seed imagery (/seed/…) stays same-origin on the frontend host. */
+export const mediaUrl = (p) => {
+  if (!p || !API_BASE) return p;
+  return p.startsWith('/uploads') || p.startsWith('/api') ? API_BASE + p : p;
+};
+
 async function request(method, path, body, isForm = false) {
   const opts = { method, credentials: 'include', headers: {} };
   if (body !== undefined) {
     if (isForm) opts.body = body;
     else { opts.headers['Content-Type'] = 'application/json'; opts.body = JSON.stringify(body); }
   }
-  const res = await fetch(path, opts);
+  const res = await fetch(apiUrl(path), opts);
   let data = null;
   try { data = await res.json(); } catch { /* non-JSON */ }
   if (!res.ok) {

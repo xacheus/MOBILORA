@@ -1,7 +1,7 @@
 /* MOBILORA shared UI atoms. */
 import React, { useEffect, useState } from 'react';
 import { Star, ShieldCheck, X, Inbox, Loader2 } from 'lucide-react';
-import { statusLabel } from '../api.js';
+import { statusLabel, apiUrl, mediaUrl } from '../api.js';
 
 export const Badge = ({ kind = 'muted', children }) => (
   <span className={`badge badge-${kind}`}>{children}</span>
@@ -74,7 +74,7 @@ export const PhotoUploader = ({ url, photos, onChange, disabled }) => {
     try {
       const fd = new FormData();
       for (const f of Array.from(files).slice(0, 10)) fd.append('files', f);
-      const res = await fetch(url, { method: 'POST', credentials: 'include', body: fd });
+      const res = await fetch(apiUrl(url), { method: 'POST', credentials: 'include', body: fd });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Upload failed');
       onChange(data.photos);
@@ -86,7 +86,7 @@ export const PhotoUploader = ({ url, photos, onChange, disabled }) => {
   };
   const remove = async (idx) => {
     if (!confirm('Remove this photo?')) return;
-    const res = await fetch(`${url}/${idx}`, { method: 'DELETE', credentials: 'include' });
+    const res = await fetch(apiUrl(`${url}/${idx}`), { method: 'DELETE', credentials: 'include' });
     const data = await res.json();
     if (res.ok) onChange(data.photos);
     else alert(data.error || 'Failed');
@@ -96,7 +96,7 @@ export const PhotoUploader = ({ url, photos, onChange, disabled }) => {
       <div className="photo-strip">
         {photos.map((p, i) => (
           <div className="ph" key={p + i}>
-            <img src={p} alt="" loading="lazy" />
+            <img src={mediaUrl(p)} alt="" loading="lazy" />
             {!disabled && <button onClick={() => remove(i)} aria-label="Remove photo">×</button>}
           </div>
         ))}

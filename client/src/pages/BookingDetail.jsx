@@ -5,7 +5,7 @@ import {
   MapPin, Calendar, Users, Phone, MessageSquare, CreditCard,
   CheckCircle2, AlertTriangle, Star, ArrowLeft
 } from 'lucide-react';
-import { api, fmtZMW, fmtDateTime, statusLabel } from '../api.js';
+import { api, fmtZMW, fmtDateTime, statusLabel, mediaUrl } from '../api.js';
 import { useAuth, useToast } from '../store.jsx';
 import { Field, Modal, Spinner, StarInput, StatusPill } from '../components/ui.jsx';
 
@@ -169,7 +169,7 @@ export default function BookingDetail() {
             <h3>Vehicle</h3>
             {b.vehicle && (
               <Link to={`/transport/${b.vehicle.id}`} className="row" style={{ gap: 10, textDecoration: 'none', color: 'inherit' }}>
-                {b.photos?.[0] && <img src={b.photos[0]} alt="" style={{ width: 64, height: 48, objectFit: 'cover', borderRadius: 8 }} />}
+                {b.photos?.[0] && <img src={mediaUrl(b.photos[0])} alt="" style={{ width: 64, height: 48, objectFit: 'cover', borderRadius: 8 }} />}
                 <div>
                   <strong className="small">{b.vehicle.title}</strong>
                   <div className="tiny muted">{b.vehicle.location_name}</div>

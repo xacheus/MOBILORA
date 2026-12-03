@@ -5,7 +5,7 @@ import {
   MapPin, BedDouble, Bath, Heart, Flag, Phone, MessageSquare, ArrowLeft,
   CalendarDays, FileText, CheckCircle2, ShieldCheck
 } from 'lucide-react';
-import { api, fmtZMW, fmtDate, PROPERTY_CATEGORIES, catLabel } from '../api.js';
+import { api, fmtZMW, fmtDate, PROPERTY_CATEGORIES, catLabel, mediaUrl } from '../api.js';
 import { useAuth, useToast } from '../store.jsx';
 import { Badge, Field, Modal, Spinner, Stars, StatusPill, VerifiedBadge } from '../components/ui.jsx';
 import { PropertyCard } from '../components/cards.jsx';
@@ -81,12 +81,12 @@ export default function PropertyDetail() {
       <Link to="/properties" className="btn btn-ghost btn-sm mb-2"><ArrowLeft size={14} /> Back to properties</Link>
 
       <div className="gallery mb-2">
-        <div className="main">{photos[shot] ? <img src={photos[shot]} alt={p.title} /> : <div className="skeleton" style={{ height: '100%' }} />}</div>
+        <div className="main">{photos[shot] ? <img src={mediaUrl(photos[shot])} alt={p.title} /> : <div className="skeleton" style={{ height: '100%' }} />}</div>
         <div className="side">
           {photos.slice(1, 3).map((ph, i) => (
-            <img key={i} src={ph} alt="" onClick={() => setShot(i + 1)} style={{ cursor: 'pointer' }} />
+            <img key={i} src={mediaUrl(ph)} alt="" onClick={() => setShot(i + 1)} style={{ cursor: 'pointer' }} />
           ))}
-          {photos.length < 2 && <img src={photos[0]} alt="" style={{ filter: 'brightness(.7)' }} onClick={() => setShot(0)} />}
+          {photos.length < 2 && <img src={mediaUrl(photos[0])} alt="" style={{ filter: 'brightness(.7)' }} onClick={() => setShot(0)} />}
         </div>
       </div>
 

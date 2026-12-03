@@ -7,7 +7,7 @@ import {
   Star, Settings as SettingsIcon, ScrollText, BarChart3, FileCheck2, Ban,
   CheckCircle2, XCircle, ExternalLink, RefreshCcw
 } from 'lucide-react';
-import { api, fmtZMW, fmtDateTime, statusLabel } from '../api.js';
+import { api, fmtZMW, fmtDateTime, statusLabel, mediaUrl, apiUrl } from '../api.js';
 import { useAuth, useToast } from '../store.jsx';
 import { Empty, Field, Modal, Spinner, StatusPill } from '../components/ui.jsx';
 
@@ -215,7 +215,7 @@ export default function Admin() {
               {p.documents.length > 0 && (
                 <div className="row wrapx mb-1" style={{ gap: 6 }}>
                   {p.documents.map((d, i) => (
-                    <a key={i} className="btn btn-outline btn-sm" href={d.path} target="_blank" rel="noreferrer">
+                    <a key={i} className="btn btn-outline btn-sm" href={apiUrl(d.path)} target="_blank" rel="noreferrer">
                       <FileCheck2 size={13} /> {d.name} <ExternalLink size={11} />
                     </a>
                   ))}
@@ -250,7 +250,7 @@ export default function Admin() {
                 {listings.vehicles.map((v) => (
                   <div key={v.id} className="row between wrapx" style={{ padding: '8px 0', borderBottom: '1px solid var(--line-soft)' }}>
                     <div className="row" style={{ gap: 8 }}>
-                      {v.photos?.[0] && <img src={v.photos[0]} alt="" style={{ width: 44, height: 32, objectFit: 'cover', borderRadius: 6 }} />}
+                      {v.photos?.[0] && <img src={mediaUrl(v.photos[0])} alt="" style={{ width: 44, height: 32, objectFit: 'cover', borderRadius: 6 }} />}
                       <div>
                         <Link to={`/transport/${v.id}`}><strong className="small">{v.title}</strong></Link>
                         <div className="tiny muted">{v.owner_name} · {v.location_name} · {fmtZMW(v.price)}</div>
@@ -275,7 +275,7 @@ export default function Admin() {
                 {listings.properties.map((p) => (
                   <div key={p.id} className="row between wrapx" style={{ padding: '8px 0', borderBottom: '1px solid var(--line-soft)' }}>
                     <div className="row" style={{ gap: 8 }}>
-                      {p.photos?.[0] && <img src={p.photos[0]} alt="" style={{ width: 44, height: 32, objectFit: 'cover', borderRadius: 6 }} />}
+                      {p.photos?.[0] && <img src={mediaUrl(p.photos[0])} alt="" style={{ width: 44, height: 32, objectFit: 'cover', borderRadius: 6 }} />}
                       <div>
                         <Link to={`/properties/${p.id}`}><strong className="small">{p.title}</strong></Link>
                         <div className="tiny muted">{p.owner_name} · {p.town || p.location_name} · {fmtZMW(p.rent)}/mo</div>
