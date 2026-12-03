@@ -22,10 +22,17 @@ export default function VehicleDetail() {
   const [form, setForm] = useState({ pickup: '', destination: '', trip_date: '', trip_time: '', passengers: 1, cargo_notes: '', notes: '' });
   const [busy, setBusy] = useState(false);
   const [settings, setSettings] = useState(null);
+  const [quote, setQuote] = useState(null);   // fee breakdown for the booking modal
 
   const load = () => api.get(`/api/vehicles/${id}`).then(setData).catch((e) => { toast(e.message, 'err'); nav('/transport'); });
   useEffect(() => { load(); window.scrollTo(0, 0); }, [id]);
   useEffect(() => { api.get('/api/public/settings').then(setSettings).catch(() => {}); }, []);
+  useEffect(() => {
+    if (booking && user && data?.vehicle) {
+      api.post('/api/finance/quote', { price: data.vehicle.price, category: data.vehicle.category })
+        .then((d) => setQuote(d.quote)).catch(() => setQuote(null));
+    }
+  }, [booking, user, data]);
 
   if (!data) return <Spinner />;
   const v = data.vehicle;
@@ -220,10 +227,30 @@ export default function VehicleDetail() {
               <Field label="Cargo / load notes"><input className="input" value={form.cargo_notes} onChange={(e) => setForm({ ...form, cargo_notes: e.target.value })} placeholder="e.g. 20 bags of maize" /></Field>
             </div>
             <Field label="Message to driver"><textarea className="input" value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} placeholder="Anything the driver should know…" /></Field>
+
+            {quote && (
+              <div className="card card-pad mb-2" style={{ background: 'var(--bg)', boxShadow: 'none' }}>
+                <div className="row between small"><span className="muted">Trip price</span><strong>{fmtZMW(quote.base)}</strong></div>
+                {quote.model === 'customer' && quote.service_fee > 0 && (
+                  <div className="row between small" style={{ marginTop: 4 }}>
+                    <span className="muted">MOVENTRA service fee ({quote.rate_percent}%)</span><strong>{fmtZMW(quote.service_fee)}</strong>
+                  </div>
+                )}
+                <div className="row between bold" style={{ marginTop: 6, paddingTop: 6, borderTop: '1px solid var(--line)' }}>
+                  <span>Estimated total</span><span>{fmtZMW(quote.model === 'customer' ? quote.customer_total : quote.base)}</span>
+                </div>
+                <p className="tiny muted" style={{ margin: '6px 0 0' }}>
+                  {quote.model === 'customer'
+                    ? 'The service fee covers verification, payments and support. It is shown before you confirm.'
+                    : `A MOVENTRA service fee of ${fmtZMW(quote.service_fee)} is deducted from the provider's payout — you pay the trip price.`}
+                </p>
+              </div>
+            )}
+
             <div className="banner banner-info mb-2"><CheckCircle2 size={16} style={{ flexShrink: 0, marginTop: 1 }} />
               <span className="small">You won't be charged now. The provider confirms your booking, then you pay a suggested deposit of {fmtZMW(Math.round(v.price * (settings?.deposit_percent ?? 30) / 100))} ({settings?.deposit_percent ?? 30}%) — or the full amount in cash on completion.</span>
             </div>
-            <button className="btn btn-primary btn-block btn-lg" disabled={busy}>{busy ? 'Sending…' : `Request booking · est. ${fmtZMW(v.price)}`}</button>
+            <button className="btn btn-primary btn-block btn-lg" disabled={busy}>{busy ? 'Sending…' : `Request booking · est. ${fmtZMW(quote && quote.model === 'customer' ? quote.customer_total : v.price)}`}</button>
           </form>
         </Modal>
       )}

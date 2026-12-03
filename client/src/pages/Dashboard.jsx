@@ -11,8 +11,10 @@ import { Badge, Empty, Field, Modal, PhotoUploader, Spinner, StatusPill } from '
 
 const TABS = [
   ['overview', 'Overview'], ['vehicles', 'My vehicles'], ['bookings', 'Bookings'],
-  ['earnings', 'Earnings'], ['reviews', 'Reviews'], ['plan', 'Subscription']
+  ['jobs', 'Jobs'], ['earnings', 'Earnings'], ['payouts', 'Payouts'],
+  ['reviews', 'Reviews'], ['plan', 'Subscription']
 ];
+const TRANSPORT_TABS = ['vehicles', 'bookings', 'jobs', 'earnings', 'payouts'];
 
 const emptyVehicle = { title: '', category: 'taxi', make: '', model: '', year: '', plate: '', seats: '', load_capacity: '', description: '', location_id: '', price: '', price_unit: 'trip' };
 
@@ -32,6 +34,9 @@ export default function Dashboard() {
   const [earnings, setEarnings] = useState(null);
   const [reviews, setReviews] = useState(null);
   const [settings, setSettings] = useState(null);
+  const [jobs, setJobs] = useState(null);
+  const [payouts, setPayouts] = useState(null);     // { balance, payouts }
+  const [payoutForm, setPayoutForm] = useState(null);
   const [edit, setEdit] = useState(null);        // vehicle object or 'new'
   const [vForm, setVForm] = useState(emptyVehicle);
   const [photos, setPhotos] = useState([]);
@@ -45,6 +50,10 @@ export default function Dashboard() {
     api.get('/api/dashboard/earnings').then((d) => setEarnings(d.earnings)).catch(() => setEarnings([]));
     api.get('/api/dashboard/reviews').then((d) => setReviews(d.reviews)).catch(() => setReviews([]));
     api.get('/api/public/settings').then(setSettings).catch(() => {});
+    api.get('/api/assignments?me=1').then((d) => setJobs(d.assignments)).catch(() => setJobs([]));
+    Promise.all([api.get('/api/finance/balance'), api.get('/api/finance/payouts')])
+      .then(([b, p]) => setPayouts({ balance: b.balance, payouts: p.payouts }))
+      .catch(() => setPayouts({ balance: null, payouts: [] }));
   };
   useEffect(() => { if (user) loadAll(); }, [user]);
   useEffect(() => {
@@ -145,7 +154,7 @@ export default function Dashboard() {
       )}
 
       <div className="tabs">
-        {TABS.filter(([id]) => (id === 'vehicles' || id === 'bookings' || id === 'earnings') ? isTransport : id === 'plan' ? true : true)
+        {TABS.filter(([id]) => (TRANSPORT_TABS.includes(id) ? isTransport : true))
           .map(([id, label]) => (
             <button key={id} className={tab === id ? 'on' : ''} onClick={() => setParams({ tab: id }, { replace: true })}>{label}</button>
           ))}
@@ -265,6 +274,99 @@ export default function Dashboard() {
                     ))}
                   </tbody>
                 </table>
+              </div>
+            )
+          )}
+
+          {tab === 'jobs' && (
+            jobs === null ? <Spinner /> : jobs.length === 0 ? (
+              <Empty icon={<CalendarDays size={34} />} title="No jobs yet" hint="When customers book your vehicles, the assignment appears here. MOVENTRA operations can also assign jobs to you." />
+            ) : (
+              <div className="col" style={{ gap: 10 }}>
+                {jobs.map((j) => (
+                  <div key={j.id} className="card card-pad">
+                    <div className="row between wrapx" style={{ gap: 8 }}>
+                      <div>
+                        <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+                          <strong className="small">{j.ref}</strong>
+                          <StatusPill status={j.status} />
+                          <span className="tiny muted">booking: {j.booking_status}</span>
+                        </div>
+                        <div className="small muted" style={{ marginTop: 4 }}>
+                          {j.pickup} → {j.destination} · {j.trip_date} {j.trip_time || ''} · {j.customer_name}
+                        </div>
+                        <div className="tiny muted">{j.vehicle_title} · {fmtZMW(j.price)}{j.note ? ` · note: ${j.note}` : ''}</div>
+                      </div>
+                      <div className="row" style={{ gap: 8 }}>
+                        {j.status === 'offered' && (
+                          <>
+                            <button className="btn btn-primary btn-sm" onClick={async () => {
+                              try { await api.post(`/api/assignments/${j.id}/accept`); toast('Job accepted.'); loadAll(); }
+                              catch (e) { toast(e.message, 'err'); }
+                            }}>Accept</button>
+                            <button className="btn btn-ghost btn-sm" onClick={async () => {
+                              const reason = prompt('Why are you declining this job? (shared with operations)', '');
+                              if (reason === null) return;
+                              try { await api.post(`/api/assignments/${j.id}/decline`, { reason: reason || undefined }); toast('Job declined.'); loadAll(); }
+                              catch (e) { toast(e.message, 'err'); }
+                            }}>Decline</button>
+                          </>
+                        )}
+                        <Link className="btn btn-ghost btn-sm" to={`/bookings/${j.booking_id}`}>Details</Link>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )
+          )}
+
+          {tab === 'payouts' && (
+            payouts === null || payouts.balance === null ? <Spinner /> : (
+              <div className="col" style={{ gap: 16 }}>
+                <div className="grid cols-3">
+                  <div className="stat"><div className="v">{fmtZMW(payouts.balance.available)}</div><div className="l">Available to withdraw</div></div>
+                  <div className="stat"><div className="v">{fmtZMW(payouts.balance.open_payouts)}</div><div className="l">Pending payouts</div></div>
+                  <div className="stat"><div className="v">{fmtZMW(payouts.balance.paid_out)}</div><div className="l">Paid out to date</div></div>
+                </div>
+                <div className="card card-pad">
+                  <div className="panel-title row between">
+                    <h3 style={{ margin: 0 }}><Wallet size={16} /> Payout requests</h3>
+                    <button className="btn btn-primary btn-sm" onClick={() => setPayoutForm({ amount: '', method: 'airtel_momo', destination: user.phone || '' })}>
+                      Request payout
+                    </button>
+                  </div>
+                  {(payouts.payouts || []).length === 0 ? (
+                    <p className="small muted" style={{ margin: '8px 0 0' }}>
+                      No payouts yet. Your balance grows as completed trips settle their MOVENTRA fee. Minimum request applies.
+                    </p>
+                  ) : (
+                    <div className="table-wrap" style={{ border: 'none' }}>
+                      <table className="table">
+                        <thead><tr><th>Ref</th><th>Amount</th><th>Method</th><th>Status</th><th>Requested</th><th /></tr></thead>
+                        <tbody>
+                          {payouts.payouts.map((p) => (
+                            <tr key={p.id}>
+                              <td className="small bold" data-label="Ref">{p.ref}</td>
+                              <td className="small" data-label="Amount">{fmtZMW(p.amount)}</td>
+                              <td className="small" data-label="Method">{p.method.replace(/_/g, ' ')}</td>
+                              <td data-label="Status"><StatusPill status={p.status} /></td>
+                              <td className="small muted" data-label="Requested">{fmtDate(p.created_at)}</td>
+                              <td data-label="">
+                                {p.status === 'requested' && (
+                                  <button className="btn btn-ghost btn-sm" onClick={async () => {
+                                    try { await api.post(`/api/finance/payouts/${p.id}/cancel`); toast('Payout request cancelled.'); loadAll(); }
+                                    catch (e) { toast(e.message, 'err'); }
+                                  }}>Cancel</button>
+                                )}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </div>
               </div>
             )
           )}
@@ -411,6 +513,43 @@ export default function Dashboard() {
             </Field>
             <p className="tiny muted">You'll be charged {fmtZMW((settings?.featured_price ?? 250))} per week once the provider confirms the payment.</p>
             <button className="btn btn-primary btn-block" disabled={busy}>Request featuring</button>
+          </form>
+        </Modal>
+      )}
+
+      {payoutForm && (
+        <Modal title="Request a payout" onClose={() => setPayoutForm(null)}>
+          <form onSubmit={async (e) => {
+            e.preventDefault(); setBusy(true);
+            try {
+              await api.post('/api/finance/payouts', {
+                amount: payoutForm.amount !== '' ? Number(payoutForm.amount) : null,
+                method: payoutForm.method,
+                destination: payoutForm.destination,
+              });
+              toast('Payout requested — MOVENTRA finance will review it.');
+              setPayoutForm(null); loadAll();
+            } catch (err) { toast(err.message, 'err'); }
+            finally { setBusy(false); }
+          }}>
+            <Field label={`Amount (K) — available: ${fmtZMW(payouts?.balance?.available ?? 0)}`}>
+              <input className="input" type="number" min="0" step="0.01" placeholder={String(payouts?.balance?.available ?? '')}
+                value={payoutForm.amount} onChange={(e) => setPayoutForm({ ...payoutForm, amount: e.target.value })} />
+            </Field>
+            <Field label="Receive via">
+              <select className="input" value={payoutForm.method} onChange={(e) => setPayoutForm({ ...payoutForm, method: e.target.value })}>
+                <option value="airtel_momo">Airtel Money</option>
+                <option value="mtn_momo">MTN Mobile Money</option>
+                <option value="bank_transfer">Bank transfer</option>
+                <option value="cash">Cash at MOVENTRA office</option>
+              </select>
+            </Field>
+            <Field label="Phone / account number">
+              <input className="input" value={payoutForm.destination} onChange={(e) => setPayoutForm({ ...payoutForm, destination: e.target.value })}
+                placeholder={payoutForm.method === 'bank_transfer' ? 'Account number' : '+260…'} />
+            </Field>
+            <p className="tiny muted">Leave the amount empty to withdraw your full available balance. Finance reviews requests and sends the transfer, then marks it paid.</p>
+            <button className="btn btn-primary btn-block" disabled={busy}>{busy ? 'Sending…' : 'Request payout'}</button>
           </form>
         </Modal>
       )}

@@ -333,6 +333,130 @@ CREATE TABLE IF NOT EXISTS audit_logs (
   created_at  TEXT NOT NULL DEFAULT (datetime('now'))
 );
 CREATE INDEX IF NOT EXISTS idx_audit ON audit_logs(created_at);
+
+/* ------------------------------------------------------------------ */
+/* Platform operations layer (2026-12 upgrade — additive only)        */
+/* ------------------------------------------------------------------ */
+
+/* Structured verification pipeline: one row per uploaded document, with an
+   independent review outcome. provider_profiles.documents (legacy JSON list)
+   stays in sync for the existing admin UI, but this table is the source of
+   truth for per-document decisions. */
+CREATE TABLE IF NOT EXISTS provider_documents (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  profile_id  INTEGER NOT NULL REFERENCES provider_profiles(id) ON DELETE CASCADE,
+  user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  doc_type    TEXT NOT NULL DEFAULT 'other'
+              CHECK (doc_type IN ('nrc','drivers_licence','vehicle_logbook','certificate',
+                                  'police_clearance','business_reg','bank_statement','other')),
+  label       TEXT,
+  filename    TEXT NOT NULL,          -- stored under server/uploads/documents (gated serving)
+  mime        TEXT,
+  size        INTEGER,
+  status      TEXT NOT NULL DEFAULT 'submitted'
+              CHECK (status IN ('submitted','approved','rejected','superseded')),
+  review_note TEXT,
+  reviewed_by INTEGER REFERENCES users(id),
+  reviewed_at TEXT,
+  created_at  TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_pdocs_user ON provider_documents(user_id);
+CREATE INDEX IF NOT EXISTS idx_pdocs_stat ON provider_documents(status);
+
+/* Assignment centre: every transport booking gets an assignment row (auto
+   offered to the vehicle owner on creation; admin can re-assign). Providers
+   accept/decline; the booking status and assignment stay in sync. */
+CREATE TABLE IF NOT EXISTS assignments (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  booking_id  INTEGER NOT NULL REFERENCES bookings(id) ON DELETE CASCADE,
+  provider_id INTEGER NOT NULL REFERENCES users(id),
+  status      TEXT NOT NULL DEFAULT 'offered'
+              CHECK (status IN ('offered','accepted','declined','reassigned','cancelled','completed')),
+  assigned_by INTEGER REFERENCES users(id),   -- null = system auto-assignment
+  note        TEXT,
+  created_at  TEXT NOT NULL DEFAULT (datetime('now')),
+  responded_at TEXT,
+  updated_at  TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_assign_booking ON assignments(booking_id);
+CREATE INDEX IF NOT EXISTS idx_assign_provider ON assignments(provider_id, status);
+
+/* Commission ledger: one accrual per completed booking (idempotent), plus
+   adjustments. Settlement links accruals to payouts. */
+CREATE TABLE IF NOT EXISTS commission_ledger (
+  id           INTEGER PRIMARY KEY AUTOINCREMENT,
+  booking_id   INTEGER REFERENCES bookings(id) ON DELETE CASCADE,
+  provider_id  INTEGER REFERENCES users(id),
+  kind         TEXT NOT NULL DEFAULT 'service_fee'
+               CHECK (kind IN ('service_fee','late_cancel','promo_credit','adjustment','payout_correction')),
+  base_amount  REAL NOT NULL DEFAULT 0,       -- ZMW the fee was computed on
+  fee_percent  REAL,
+  fee_amount   REAL NOT NULL DEFAULT 0,       -- ZMW owed to MOVENTRA
+  fee_model    TEXT,
+  status       TEXT NOT NULL DEFAULT 'accrued'
+               CHECK (status IN ('accrued','settled','reversed')),
+  payout_id    INTEGER,                       -- logical FK to payouts.id (SQLite cannot ALTER-add FKs; enforced in app code)
+  note         TEXT,
+  created_at   TEXT NOT NULL DEFAULT (datetime('now')),
+  settled_at   TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_ledger_provider ON commission_ledger(provider_id, status);
+CREATE INDEX IF NOT EXISTS idx_ledger_booking ON commission_ledger(booking_id);
+CREATE INDEX IF NOT EXISTS idx_ledger_payout ON commission_ledger(payout_id);
+
+/* Provider settlements: balance owed to a provider, paid out on request. */
+CREATE TABLE IF NOT EXISTS payouts (
+  id            INTEGER PRIMARY KEY AUTOINCREMENT,
+  ref           TEXT NOT NULL UNIQUE,
+  provider_id   INTEGER NOT NULL REFERENCES users(id),
+  amount        REAL NOT NULL,
+  currency      TEXT NOT NULL DEFAULT 'ZMW',
+  method        TEXT NOT NULL DEFAULT 'airtel_momo'
+                CHECK (method IN ('airtel_momo','mtn_momo','bank_transfer','cash')),
+  destination   TEXT,                          -- phone / account, normalised
+  status        TEXT NOT NULL DEFAULT 'requested'
+                CHECK (status IN ('requested','approved','paid','rejected','cancelled')),
+  period_start  TEXT,
+  period_end    TEXT,
+  reference     TEXT,                          -- bank/momo receipt
+  note          TEXT,
+  requested_by  INTEGER REFERENCES users(id),
+  approved_by   INTEGER REFERENCES users(id),
+  paid_by       INTEGER REFERENCES users(id),
+  created_at    TEXT NOT NULL DEFAULT (datetime('now')),
+  approved_at   TEXT,
+  paid_at       TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_payouts_provider ON payouts(provider_id, status);
+
+/* Phone verification: short-lived OTP challenges. Code is stored hashed. */
+CREATE TABLE IF NOT EXISTS phone_verifications (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id     INTEGER REFERENCES users(id) ON DELETE CASCADE,
+  phone       TEXT NOT NULL,                  -- E.164
+  code_hash   TEXT NOT NULL,
+  purpose     TEXT NOT NULL DEFAULT 'login' CHECK (purpose IN ('login','phone_change','identity')),
+  attempts    INTEGER NOT NULL DEFAULT 0,
+  consumed    INTEGER NOT NULL DEFAULT 0,
+  expires_at  TEXT NOT NULL,
+  created_at  TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_phonev_phone ON phone_verifications(phone, consumed);
+
+/* Promo codes: fee discounts, optionally per category. */
+CREATE TABLE IF NOT EXISTS promo_codes (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  code        TEXT NOT NULL UNIQUE,
+  percent_off REAL NOT NULL DEFAULT 0,        -- percentage points off the fee rate
+  category    TEXT,                           -- null = all categories
+  max_uses    INTEGER,
+  uses        INTEGER NOT NULL DEFAULT 0,
+  valid_from  TEXT,
+  valid_until TEXT,
+  active      INTEGER NOT NULL DEFAULT 1,
+  created_by  INTEGER REFERENCES users(id),
+  created_at  TEXT NOT NULL DEFAULT (datetime('now'))
+);
 `);
 
 /* ------------------------------------------------------------------ */
@@ -374,6 +498,16 @@ export const DEFAULT_SETTINGS = {
   platform_name: 'MOVENTRA',
   launch_location: 'Chama District, Zambia',
   commission_percent: 10,             // on completed transport bookings
+  /* --- commission engine (2026-12 upgrade) ---
+     fee_model 'customer': customer pays base + fee (total = base + fee).
+     fee_model 'provider': fee is deducted from the provider's payout.      */
+  fee_model: 'customer',
+  commission_overrides: {},           // { "matatu": 8, "truck": 12 } — per-category percent
+  fixed_service_fee: 0,               // ZMW flat fee; when > 0 it replaces the percentage
+  min_service_fee: 0,                 // clamp (0 = disabled)
+  max_service_fee: 0,                 // clamp (0 = disabled)
+  payout_schedule: 'weekly',          // weekly | fortnightly | monthly
+  payout_min_amount: 50,              // ZMW — minimum payout request
   deposit_percent: 30,                // suggested deposit share
   cancellation_free_hours: 24,        // free cancellation window
   late_cancel_fee_percent: 10,        // fee charged on late cancellations
@@ -412,3 +546,64 @@ try {
   db.prepare("UPDATE settings SET value = '\"MOVENTRA\"' WHERE key = 'platform_name' AND value IN ('MOBILORA', '\"MOBILORA\"')").run();
   db.prepare("UPDATE users SET name = 'MOVENTRA Admin' WHERE email = 'admin@mobilora.zm' AND name = 'MOBILORA Admin'").run();
 } catch { /* non-fatal */ }
+
+/* ------------------------------------------------------------------ */
+/* Additive column migrations (2026-12 platform upgrade)              */
+/* SQLite lacks ADD COLUMN IF NOT EXISTS and ALTER COLUMN — we only    */
+/* ADD new nullable/defaulted columns (never modify existing ones, so  */
+/* no table rebuild is required and all existing data is preserved).   */
+/* ------------------------------------------------------------------ */
+function addColumnIfMissing(table, column, ddl) {
+  const cols = db.prepare(`PRAGMA table_info(${table})`).all();
+  if (!cols.some((c) => c.name === column)) {
+    db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${ddl}`);
+  }
+}
+
+addColumnIfMissing('users', 'phone_verified', 'INTEGER NOT NULL DEFAULT 0');
+addColumnIfMissing('users', 'admin_role', 'TEXT');   // null for legacy admins = full owner
+addColumnIfMissing('provider_profiles', 'verified_at', 'TEXT');
+addColumnIfMissing('provider_profiles', 'verified_by', 'INTEGER');
+addColumnIfMissing('provider_profiles', 'commission_override', 'REAL');
+// Fee snapshots (set at booking creation, immutable afterwards):
+addColumnIfMissing('bookings', 'fee_model', 'TEXT');
+addColumnIfMissing('bookings', 'fee_percent', 'REAL');
+addColumnIfMissing('bookings', 'service_fee', 'REAL NOT NULL DEFAULT 0');
+addColumnIfMissing('bookings', 'customer_total', 'REAL');
+addColumnIfMissing('bookings', 'provider_receives', 'REAL');
+addColumnIfMissing('bookings', 'assigned_provider_id', 'INTEGER');
+
+/* Backfill provider_documents from the legacy provider_profiles.documents JSON
+   so pre-upgrade (and seeded) profiles have document-level review history.
+   Per-profile guard keeps this idempotent and safe alongside new uploads.
+   Mirrors inferDocType() in lib/verification.js (db.js cannot import it —
+   lib/verification imports db). */
+try {
+  const inferType = (filename = '') => {
+    const s = String(filename).toLowerCase();
+    if (/\bnrc\b|national.?id|identity/.test(s)) return 'nrc';
+    if (/licen[sc]e|driv/.test(s)) return 'drivers_licence';
+    if (/logbook|vehicle.*reg|reg.*book/.test(s)) return 'vehicle_logbook';
+    if (/police|clearance/.test(s)) return 'police_clearance';
+    if (/certificat|diploma|college/.test(s)) return 'certificate';
+    if (/business|pacra|registration|cert.*inc/.test(s)) return 'business_reg';
+    if (/bank|statement/.test(s)) return 'bank_statement';
+    return 'other';
+  };
+  const profiles = db.prepare(`SELECT p.id, p.user_id, p.documents, p.status FROM provider_profiles p
+                               WHERE p.documents IS NOT NULL AND p.documents != '[]'`).all();
+  const hasDoc = db.prepare('SELECT 1 FROM provider_documents WHERE profile_id = ? LIMIT 1');
+  const insDoc = db.prepare(`INSERT INTO provider_documents (profile_id, user_id, doc_type, label, filename, status)
+                             VALUES (?, ?, ?, ?, ?, ?)`);
+  for (const p of profiles) {
+    if (hasDoc.get(p.id)) continue;
+    let docs = [];
+    try { docs = JSON.parse(p.documents || '[]'); } catch { continue; }
+    const status = p.status === 'verified' ? 'approved' : p.status === 'rejected' ? 'rejected' : 'submitted';
+    for (const d of docs) {
+      const name = d.name || d.path || 'document';
+      const filename = String(d.path || '').split('/').pop() || name;
+      insDoc.run(p.id, p.user_id, inferType(name), name, filename, status);
+    }
+  }
+} catch { /* non-fatal: backfill is best-effort */ }

@@ -3,6 +3,8 @@ import { Router } from 'express';
 import { db, getSetting, ref, logAudit } from '../db.js';
 import { requireAuth } from '../middleware/auth.js';
 import { notify } from '../lib/notify.js';
+import { quoteFee, fromMinor } from '../lib/commission.js';
+import { accrueCommission } from '../lib/finance.js';
 
 const router = Router();
 
@@ -26,8 +28,9 @@ function decorate(b) {
   const customer = db.prepare('SELECT id, name, phone FROM users WHERE id = ?').get(b.customer_id);
   const provider = db.prepare('SELECT id, name, phone FROM users WHERE id = ?').get(b.provider_id);
   const review = db.prepare('SELECT id, rating FROM reviews WHERE booking_id = ?').get(b.id);
+  const assignment = db.prepare('SELECT id, status, assigned_by, created_at, responded_at FROM assignments WHERE booking_id = ? ORDER BY id DESC LIMIT 1').get(b.id);
   return { ...b, photos: JSON.parse(v?.photos || '[]'), vehicle: v ? { ...v, photos: JSON.parse(v.photos) } : null,
-           customer, provider, has_review: !!review };
+           customer, provider, has_review: !!review, assignment };
 }
 
 /* POST /api/bookings — customer requests a booking */
@@ -48,19 +51,33 @@ router.post('/', requireAuth, (req, res) => {
   const deposit = v.price_unit === 'trip' ? Math.round(price * depositPct) / 100 : 0;
   const bookingRef = ref('MOB');
 
+  // Fee engine: snapshot the commission on the booking so later settings
+  // changes never alter this booking's economics.
+  const q = quoteFee({ baseZmw: price, category: v.category });
+  const feeModel = q.model;
+  const serviceFee = fromMinor(q.feeMinor);
+  const customerTotal = fromMinor(q.customerTotalMinor);
+  const providerReceives = fromMinor(q.providerReceivesMinor);
+
   const info = db
     .prepare(`INSERT INTO bookings (ref, customer_id, vehicle_id, provider_id, pickup, destination,
-              trip_date, trip_time, passengers, cargo_notes, notes, price, deposit)
-              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+              trip_date, trip_time, passengers, cargo_notes, notes, price, deposit,
+              fee_model, fee_percent, service_fee, customer_total, provider_receives, assigned_provider_id)
+              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
     .run(bookingRef, req.user.id, v.id, v.owner_id, pickup.trim(), destination.trim(), trip_date,
-         trip_time || null, Number(passengers) || 1, cargo_notes || null, notes || null, price, deposit);
+         trip_time || null, Number(passengers) || 1, cargo_notes || null, notes || null, price, deposit,
+         feeModel, q.ratePercent, serviceFee, customerTotal, providerReceives, v.owner_id);
 
   const b = db.prepare('SELECT * FROM bookings WHERE id = ?').get(info.lastInsertRowid);
   event(b.id, req.user.id, null, 'pending', 'Booking requested');
+
+  // Assignment centre: auto-offer to the vehicle owner.
+  db.prepare(`INSERT INTO assignments (booking_id, provider_id, assigned_by) VALUES (?, ?, NULL)`).run(b.id, v.owner_id);
+
   notify(v.owner_id, 'booking', 'New booking request',
-    `${req.user.name} requested ${b.ref} — ${pickup} → ${destination} on ${trip_date}.`, `/dashboard/bookings`);
-  logAudit(req.user.id, 'booking.created', 'booking', b.id, { ref: b.ref, vehicle: v.title, price });
-  res.status(201).json({ booking: decorate(b) });
+    `${req.user.name} requested ${b.ref} — ${pickup} → ${destination} on ${trip_date}.`, `/dashboard/jobs`);
+  logAudit(req.user.id, 'booking.created', 'booking', b.id, { ref: b.ref, vehicle: v.title, price, service_fee: serviceFee });
+  res.status(201).json({ booking: decorate(b), quote: { service_fee: serviceFee, customer_total: customerTotal, rate_percent: q.ratePercent } });
 });
 
 /* GET /api/bookings — my bookings (customer + provider views) */
@@ -99,6 +116,9 @@ router.post('/:id/accept', requireAuth, (req, res) => {
   if (b.status !== 'pending') return res.status(409).json({ error: `This booking is already ${b.status}.` });
   db.prepare(`UPDATE bookings SET status = 'accepted', updated_at = datetime('now') WHERE id = ?`).run(b.id);
   event(b.id, req.user.id, 'pending', 'accepted', 'Provider accepted');
+  // Keep the assignment centre in sync.
+  db.prepare(`UPDATE assignments SET status = 'accepted', responded_at = datetime('now'), updated_at = datetime('now')
+              WHERE booking_id = ? AND status IN ('offered','accepted')`).run(b.id);
   notify(b.customer_id, 'booking', 'Booking accepted ✅',
     `Your booking ${b.ref} was accepted. ${b.deposit > 0 ? `Pay the ${b.deposit.toFixed(2)} ZMW deposit to confirm.` : 'Confirm payment with the provider.'}`,
     `/bookings/${b.id}`);
@@ -116,6 +136,8 @@ router.post('/:id/reject', requireAuth, (req, res) => {
   const reason = req.body?.reason || null;
   db.prepare(`UPDATE bookings SET status = 'rejected', updated_at = datetime('now') WHERE id = ?`).run(b.id);
   event(b.id, req.user.id, 'pending', 'rejected', reason);
+  db.prepare(`UPDATE assignments SET status = 'cancelled', updated_at = datetime('now')
+              WHERE booking_id = ? AND status IN ('offered','accepted')`).run(b.id);
   notify(b.customer_id, 'booking', 'Booking declined',
     `Your booking ${b.ref} was declined by the provider.${reason ? ` Reason: ${reason}` : ''}`, `/bookings/${b.id}`);
   logAudit(req.user.id, 'booking.rejected', 'booking', b.id, { ref: b.ref, reason });
@@ -143,12 +165,28 @@ router.post('/:id/complete', requireAuth, (req, res) => {
     return res.status(403).json({ error: 'Only the provider can complete this trip.' });
   if (!['accepted', 'in_progress'].includes(b.status))
     return res.status(409).json({ error: `Cannot complete a booking that is ${b.status}.` });
-  const pct = Number(getSetting('commission_percent', 10)) || 0;
-  const commission = Math.round(b.price * pct) / 100;
+
+  // Commission: prefer the snapshot taken at booking creation; legacy bookings
+  // fall back to the current global rate. Either way an idempotent ledger
+  // accrual is written for the finance team.
+  let commission;
+  let pct = b.fee_percent;
+  if (b.service_fee != null && b.service_fee > 0) {
+    commission = b.service_fee;
+  } else {
+    pct = Number(getSetting('commission_percent', 10)) || 0;
+    commission = Math.round(b.price * pct) / 100;
+    db.prepare(`UPDATE bookings SET fee_percent = ?, service_fee = ?, commission = ? WHERE id = ?`)
+      .run(pct, commission, commission, b.id);
+  }
   db.prepare(`UPDATE bookings SET status = 'completed', completed_at = datetime('now'),
               commission = ?, payment_status = CASE WHEN payment_status IN ('paid','deposit_paid') THEN payment_status ELSE 'unpaid' END,
               updated_at = datetime('now') WHERE id = ?`).run(commission, b.id);
-  event(b.id, req.user.id, b.status, 'completed', `Trip completed. Commission ${pct}% = ${commission.toFixed(2)} ZMW`);
+  const completed = db.prepare('SELECT * FROM bookings WHERE id = ?').get(b.id);
+  accrueCommission(completed);
+  db.prepare(`UPDATE assignments SET status = 'completed', updated_at = datetime('now')
+              WHERE booking_id = ? AND status IN ('accepted','offered')`).run(b.id);
+  event(b.id, req.user.id, b.status, 'completed', `Trip completed. Commission ${pct ?? '?'}% = ${commission.toFixed(2)} ZMW`);
   notify(b.customer_id, 'booking', 'Trip completed',
     `Trip ${b.ref} completed. Please leave a review for your driver!`, `/bookings/${b.id}`);
   logAudit(req.user.id, 'booking.completed', 'booking', b.id, { ref: b.ref, commission });
@@ -179,6 +217,8 @@ router.post('/:id/cancel', requireAuth, (req, res) => {
   const actor = req.user.id === b.customer_id ? 'customer' : 'provider';
   db.prepare(`UPDATE bookings SET status = 'cancelled', cancelled_by = ?, cancel_reason = ?, updated_at = datetime('now')
               WHERE id = ?`).run(req.user.id, reason, b.id);
+  db.prepare(`UPDATE assignments SET status = 'cancelled', updated_at = datetime('now')
+              WHERE booking_id = ? AND status IN ('offered','accepted')`).run(b.id);
   event(b.id, req.user.id, b.status, 'cancelled', `${actor} cancelled${reason ? `: ${reason}` : ''}${lateFee ? ` (late fee ${lateFee.toFixed(2)} ZMW)` : ''}`);
   const other = actor === 'customer' ? b.provider_id : b.customer_id;
   notify(other, 'booking', 'Booking cancelled',

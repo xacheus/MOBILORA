@@ -22,9 +22,15 @@ export default function Profile() {
   const [addKind, setAddKind] = useState('');
   const [docsFor, setDocsFor] = useState(null);
   const fileRef = useRef(null);
+  const [phoneStatus, setPhoneStatus] = useState(null);   // { phone, verified, sms_configured }
+  const [otp, setOtp] = useState({ sentTo: null, code: '' });
+  const [otpBusy, setOtpBusy] = useState(false);
 
   useEffect(() => {
     if (user) setForm({ name: user.name, phone: user.phone || '', home_location: user.home_location || '' });
+  }, [user]);
+  useEffect(() => {
+    if (user) api.get('/api/phone/status').then(setPhoneStatus).catch(() => setPhoneStatus({ verified: false, sms_configured: false }));
   }, [user]);
 
   if (!user) return <Spinner />;
@@ -96,6 +102,63 @@ export default function Profile() {
             <button className="btn btn-primary">Save changes</button>
           </form>
 
+          <div className="card card-pad mb-2">
+            <h3>Phone verification</h3>
+            {phoneStatus?.verified ? (
+              <div className="banner banner-ok small">
+                <CheckCircle2 size={15} style={{ flexShrink: 0, marginTop: 1 }} />
+                <span>{user.phone} is verified. You'll keep this badge after phone changes require re-verification.</span>
+              </div>
+            ) : (
+              <>
+                <p className="small muted" style={{ marginTop: 0 }}>
+                  Verify your phone number with a one-time code. Verified numbers unlock job assignments and payout notifications.
+                </p>
+                {!phoneStatus?.sms_configured && (
+                  <div className="banner banner-warn small mb-2">
+                    <Clock size={15} style={{ flexShrink: 0, marginTop: 1 }} />
+                    <span>SMS delivery is not configured on this deployment yet — codes cannot be sent until the operator adds an SMS provider.</span>
+                  </div>
+                )}
+                <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+                  <button className="btn btn-outline" disabled={otpBusy || !form.phone}
+                    onClick={async () => {
+                      setOtpBusy(true);
+                      try {
+                        await api.post('/api/phone/request', { phone: form.phone });
+                        setOtp({ sentTo: form.phone, code: '' });
+                        toast('Verification code sent.');
+                      } catch (e) { toast(e.message, 'err'); }
+                      finally { setOtpBusy(false); }
+                    }}>
+                    {otpBusy ? 'Sending…' : otp.sentTo ? 'Resend code' : 'Send code'}
+                  </button>
+                  {otp.sentTo && (
+                    <>
+                      <input className="input" style={{ maxWidth: 140, letterSpacing: 4 }} placeholder="6-digit code"
+                        value={otp.code} onChange={(e) => setOtp({ ...otp, code: e.target.value.replace(/\D/g, '').slice(0, 6) })} />
+                      <button className="btn btn-primary" disabled={otpBusy || otp.code.length !== 6}
+                        onClick={async () => {
+                          setOtpBusy(true);
+                          try {
+                            await api.post('/api/phone/verify', { phone: otp.sentTo, code: otp.code });
+                            setOtp({ sentTo: null, code: '' });
+                            setPhoneStatus((s) => ({ ...s, verified: true }));
+                            await refresh();
+                            toast('Phone verified ✅');
+                          } catch (e) { toast(e.message, 'err'); }
+                          finally { setOtpBusy(false); }
+                        }}>
+                        Verify
+                      </button>
+                    </>
+                  )}
+                </div>
+                {!form.phone && <p className="tiny muted" style={{ marginBottom: 0 }}>Add your phone number above and save first.</p>}
+              </>
+            )}
+          </div>
+
           <form className="card card-pad mb-2" onSubmit={changePw}>
             <h3>Change password</h3>
             <div className="form-grid">
@@ -109,7 +172,8 @@ export default function Profile() {
         <aside>
           <div className="card card-pad mb-2">
             <h3>Your account types</h3>
-            <p className="tiny muted">One login can hold several roles. Provider roles need document verification before listings go live with a badge.</p>
+            <p className="tiny muted">One login can hold several roles. Provider roles need document verification before listings go live with a badge.
+              {' '}<Link to="/verification" style={{ fontWeight: 600 }}>Open the verification centre →</Link></p>
             <div className="col" style={{ gap: 8 }}>
               {profiles.map((p) => (
                 <div key={p.id} className="card card-pad" style={{ boxShadow: 'none', background: 'var(--bg)' }}>

@@ -3,13 +3,16 @@ import { Router } from 'express';
 import bcrypt from 'bcryptjs';
 import { db, getSetting, logAudit } from '../db.js';
 import { signToken, setAuthCookie, requireAuth, publicUser, COOKIE } from '../middleware/auth.js';
+import { rateLimit } from '../middleware/ratelimit.js';
+import { normalizePhone } from '../lib/phone.js';
 import { uploadDocument } from '../middleware/upload.js';
+import { inferDocType } from '../lib/verification.js';
 
 const router = Router();
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 /* POST /api/auth/register */
-router.post('/register', (req, res) => {
+router.post('/register', rateLimit({ windowMs: 15 * 60_000, max: 8, name: 'registrations' }), (req, res) => {
   if (getSetting('allow_registration', true) === false)
     return res.status(403).json({ error: 'Registration is temporarily closed.' });
 
@@ -24,10 +27,17 @@ router.post('/register', (req, res) => {
   const exists = db.prepare('SELECT id FROM users WHERE email = ?').get(String(email).toLowerCase().trim());
   if (exists) return res.status(409).json({ error: 'An account with this email already exists.' });
 
+  // Phone is stored normalised to E.164 (Zambian formats interpreted as +260).
+  let phoneE164 = null;
+  if (phone && String(phone).trim()) {
+    phoneE164 = normalizePhone(phone);
+    if (!phoneE164) return res.status(400).json({ error: 'That phone number does not look valid. Use a format like 0977123456 or +260977123456.' });
+  }
+
   const hash = bcrypt.hashSync(String(password), 10);
   const info = db
     .prepare('INSERT INTO users (name, email, phone, password_hash) VALUES (?, ?, ?, ?)')
-    .run(String(name).trim(), String(email).toLowerCase().trim(), phone ? String(phone).trim() : null, hash);
+    .run(String(name).trim(), String(email).toLowerCase().trim(), phoneE164, hash);
 
   const user = db.prepare('SELECT * FROM users WHERE id = ?').get(info.lastInsertRowid);
   logAudit(user.id, 'user.register', 'user', user.id);
@@ -36,7 +46,7 @@ router.post('/register', (req, res) => {
 });
 
 /* POST /api/auth/login */
-router.post('/login', (req, res) => {
+router.post('/login', rateLimit({ windowMs: 5 * 60_000, max: 15, name: 'sign-ins' }), (req, res) => {
   const { email, password } = req.body || {};
   if (!email || !password) return res.status(400).json({ error: 'Email and password are required.' });
   const user = db.prepare('SELECT * FROM users WHERE email = ?').get(String(email).toLowerCase().trim());
@@ -72,7 +82,17 @@ router.patch('/profile', requireAuth, (req, res) => {
     if (String(name).trim().length < 2) return res.status(400).json({ error: 'Name is too short.' });
     db.prepare('UPDATE users SET name = ? WHERE id = ?').run(String(name).trim(), req.user.id);
   }
-  if (phone !== undefined) db.prepare('UPDATE users SET phone = ? WHERE id = ?').run(phone || null, req.user.id);
+  if (phone !== undefined) {
+    // Changing the phone number invalidates previous verification.
+    let nextPhone = null;
+    if (phone && String(phone).trim()) {
+      nextPhone = normalizePhone(phone);
+      if (!nextPhone) return res.status(400).json({ error: 'That phone number does not look valid.' });
+    }
+    const changed = (nextPhone || null) !== (req.user.phone || null);
+    db.prepare('UPDATE users SET phone = ?, phone_verified = ? WHERE id = ?')
+      .run(nextPhone, changed ? 0 : (req.user.phone_verified ?? 0), req.user.id);
+  }
   if (home_location !== undefined)
     db.prepare('UPDATE users SET home_location = ? WHERE id = ?').run(home_location || null, req.user.id);
   const user = db.prepare('SELECT * FROM users WHERE id = ?').get(req.user.id);
@@ -138,8 +158,12 @@ router.post('/profiles/:id/documents', requireAuth, uploadDocument.array('files'
   if (!req.files?.length) return res.status(400).json({ error: 'Attach at least one document (NRC, licence, certificate…).' });
 
   const docs = JSON.parse(profile.documents || '[]');
+  const insertDoc = db.prepare(`INSERT INTO provider_documents
+      (profile_id, user_id, doc_type, label, filename, mime, size) VALUES (?, ?, ?, ?, ?, ?, ?)`);
   for (const f of req.files) {
     docs.push({ name: f.originalname, path: `/uploads/documents/${f.filename}`, uploadedAt: new Date().toISOString() });
+    insertDoc.run(profile.id, req.user.id, inferDocType(f.originalname), f.originalname,
+      f.filename, f.mimetype, f.size);
   }
   db.prepare(`UPDATE provider_profiles SET documents = ?, status = 'pending', review_note = NULL,
               updated_at = datetime('now') WHERE id = ?`).run(JSON.stringify(docs), profile.id);

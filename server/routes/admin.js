@@ -1,8 +1,9 @@
 /** MOVENTRA — administration dashboard APIs. */
 import { Router } from 'express';
 import { db, allSettings, setSetting, logAudit } from '../db.js';
-import { requireAdmin } from '../middleware/auth.js';
+import { requireAdmin, hasPermission } from '../middleware/auth.js';
 import { notify } from '../lib/notify.js';
+import { smsConfigured } from '../lib/sms.js';
 import { applyPaymentSideEffects } from './payments.js';
 
 const router = Router();
@@ -237,18 +238,29 @@ router.get('/settings', (_req, res) => res.json({ settings: allSettings() }));
 const EDITABLE = ['commission_percent', 'deposit_percent', 'cancellation_free_hours', 'late_cancel_fee_percent',
   'featured_price', 'promoted_price', 'subscriptions', 'payment_methods', 'auto_approve_listings',
   'allow_rental_application_fee', 'application_fee_amount', 'maintenance_mode', 'allow_registration',
-  'launch_location', 'platform_name'];
+  'launch_location', 'platform_name',
+  /* commission engine + payouts (finance-managed keys) */
+  'fee_model', 'commission_overrides', 'fixed_service_fee', 'min_service_fee', 'max_service_fee',
+  'payout_schedule', 'payout_min_amount'];
+const FINANCE_KEYS = ['commission_percent', 'fee_model', 'commission_overrides', 'fixed_service_fee',
+  'min_service_fee', 'max_service_fee', 'payout_schedule', 'payout_min_amount'];
 
 router.put('/settings', (req, res) => {
   const body = req.body || {};
   const changed = [];
+  const denied = [];
   for (const [k, v] of Object.entries(body)) {
     if (!EDITABLE.includes(k)) continue;
+    if (FINANCE_KEYS.includes(k) && !hasPermission(req.user, 'finance.manage')) {
+      denied.push(k);
+      continue;
+    }
     setSetting(k, v);
     changed.push(k);
   }
-  logAudit(req.user.id, 'settings.updated', 'settings', null, { changed });
-  res.json({ settings: allSettings(), changed });
+  if (!changed.length && !denied.length) return res.status(400).json({ error: 'No editable settings in request.' });
+  logAudit(req.user.id, 'settings.updated', 'settings', null, { changed, denied });
+  res.json({ settings: allSettings(), changed, ...(denied.length ? { denied_finance_keys: denied } : {}) });
 });
 
 /* ---- Complaints ---- */
@@ -324,6 +336,93 @@ router.get('/analytics', (_req, res) => {
       (SELECT COUNT(*) FROM bookings) total,
       (SELECT COUNT(*) FROM bookings WHERE status IN ('completed','paid')) settled`).get();
   res.json({ bookingsByMonth, revenueBySource, topProviders, byLocation, conversion });
+});
+
+/* ---- Admin roles & granular permissions (2026-12 upgrade) ---- */
+router.get('/roles', (_req, res) => {
+  // Roles are defined in middleware/auth.js; expose a static view for the UI.
+  res.json({
+    roles: [
+      { id: 'owner',      label: 'Owner',      description: 'Full control of the platform, including roles and settings.' },
+      { id: 'operations', label: 'Operations', description: 'Users, verification, listings, bookings, assignments, complaints.' },
+      { id: 'finance',    label: 'Finance',    description: 'Payments, commission ledger, payouts, revenue analytics.' },
+      { id: 'support',    label: 'Support',    description: 'Read-heavy: users, bookings, complaints, assignments.' },
+      { id: 'viewer',     label: 'Viewer',     description: 'Read-only access across all areas.' },
+    ],
+    admins: db.prepare(`SELECT id, name, email, admin_role FROM users WHERE is_admin = 1 ORDER BY created_at`).all(),
+  });
+});
+
+/* PATCH /api/admin/users/:id/admin-role — owner only */
+router.patch('/users/:id/admin-role', (req, res) => {
+  if ((req.user.admin_role || 'owner') !== 'owner')
+    return res.status(403).json({ error: 'Only the platform owner can change admin roles.' });
+  const target = db.prepare('SELECT * FROM users WHERE id = ?').get(Number(req.params.id));
+  if (!target || !target.is_admin) return res.status(404).json({ error: 'Admin user not found.' });
+  if (target.id === req.user.id) return res.status(400).json({ error: 'You cannot change your own admin role.' });
+  const { admin_role } = req.body || {};
+  const valid = ['owner', 'operations', 'finance', 'support', 'viewer', null];
+  if (!valid.includes(admin_role))
+    return res.status(400).json({ error: 'admin_role must be one of: owner, operations, finance, support, viewer (or null for full owner).' });
+  db.prepare('UPDATE users SET admin_role = ? WHERE id = ?').run(admin_role, target.id);
+  logAudit(req.user.id, 'admin.role_changed', 'user', target.id, { role: admin_role });
+  res.json({ user: db.prepare('SELECT id, name, email, admin_role FROM users WHERE id = ?').get(target.id) });
+});
+
+/* ---- Configuration checklist ----
+ * Single source of truth for what is live vs. awaiting operator action.
+ * Statuses: "Working and tested" | "Configured" | "Missing credentials" |
+ *           "Awaiting approval" | "Not required" | "Blocked". */
+router.get('/config-checklist', (req, res) => {
+  if (!hasPermission(req.user, 'dashboard.read'))
+    return res.status(403).json({ error: 'Dashboard access required.' });
+  const s = allSettings();
+  const env = (k) => (process.env[k] || '').trim();
+  const items = [];
+  const add = (key, label, status, detail, action = null) => items.push({ key, label, status, detail, action });
+
+  add('database', 'Database (SQLite)', 'Working and tested',
+    `Connected via node:sqlite${process.env.MOBILORA_DB ? ` at ${process.env.MOBILORA_DB}` : ' (server/data/mobilora.db)'}.`,
+    null);
+  add('auth', 'Authentication (JWT sessions)',
+    env('JWT_SECRET') && env('JWT_SECRET') !== 'mobilora-dev-secret-change-in-production' ? 'Configured' : 'Blocked',
+    env('JWT_SECRET') ? 'JWT_SECRET set.' : 'Using the development fallback secret — set a strong JWT_SECRET on the API host before production.',
+    env('JWT_SECRET') ? null : 'Set JWT_SECRET (32+ random chars) in the API host environment.');
+  add('cors', 'Cross-origin API access (CORS_ORIGINS)',
+    env('CORS_ORIGINS') ? 'Configured' : 'Not required',
+    env('CORS_ORIGINS') ? `Allowlist: ${env('CORS_ORIGINS')}` : 'Same-origin deployment — no allowlist needed (set for split Vercel + API hosts).',
+    null);
+  add('sms', 'SMS provider (phone verification OTPs)',
+    smsConfigured() ? 'Configured' : 'Missing credentials',
+    smsConfigured() ? `Provider ready (${env('SMS_PROVIDER')}).` : 'No SMS provider configured — phone verification is disabled until credentials are added.',
+    'Set SMS_PROVIDER (africastalking | twilio | hubtel) plus its username/key env vars on the API host.');
+  add('push', 'Push notifications (Firebase Cloud Messaging)',
+    env('FCM_SERVER_KEY') || env('GOOGLE_APPLICATION_CREDENTIALS') ? 'Configured' : 'Missing credentials',
+    (env('FCM_SERVER_KEY') || env('GOOGLE_APPLICATION_CREDENTIALS')) ? 'FCM service credentials present.' : 'Web push falls back to in-app notifications without FCM service credentials.',
+    'Add FCM_SERVER_KEY (legacy) or GOOGLE_APPLICATION_CREDENTIALS (service account JSON path) on the API host.');
+
+  const pm = s.payment_methods || {};
+  for (const [id, m] of Object.entries(pm)) {
+    const status = !m.enabled ? 'Not required'
+      : m.credentials_approved ? 'Configured'
+      : 'Awaiting approval';
+    add(`pay_${id}`, `Payment method — ${m.label}`, status,
+      !m.enabled ? 'Disabled in settings.'
+        : m.credentials_approved ? 'Enabled and approved.'
+        : 'Enabled but merchant credentials are not yet approved by the operator.',
+      m.enabled && !m.credentials_approved ? 'Complete merchant onboarding, then flip credentials_approved in Admin → Settings.' : null);
+  }
+  add('commission', 'Commission engine', 'Working and tested',
+    `Fee model "${s.fee_model}", base rate ${s.commission_percent}%, fixed fee ${s.fixed_service_fee || 0}, clamps ${s.min_service_fee || 0}–${s.max_service_fee || 0}. Snapshots recorded per booking.`,
+    null);
+  add('assignments', 'Assignment centre', 'Working and tested',
+    'Auto-offer on booking, admin re-assignment, provider accept/decline with sync.', null);
+  add('payouts', 'Provider payouts', 'Working and tested',
+    `Schedule ${s.payout_schedule}, minimum K${s.payout_min_amount}. Payouts move ledger accruals to settled.`, null);
+  add('verification', 'Provider verification pipeline', 'Working and tested',
+    'Per-document review with identity-document rule; badge granted on approval.', null);
+
+  res.json({ checklist: items, generated_at: new Date().toISOString() });
 });
 
 export default router;

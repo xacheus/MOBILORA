@@ -102,8 +102,16 @@ const SHOT_PLAN = [
   ['anonymous', '/login', 'login', [390]],
   ['customer', '/bookings', 'bookings', [390]],
   ['customer', '/messages', 'messages', [390]],
+  ['customer', '/profile', 'profile-phone', [390]],
   ['provider', '/dashboard', 'dashboard', [390, 1280]],
+  ['provider', '/dashboard?tab=jobs', 'dashboard-jobs', [390]],
+  ['provider', '/dashboard?tab=payouts', 'dashboard-payouts', [390]],
+  ['provider', '/verification', 'verification', [390]],
   ['admin', '/admin', 'admin', [1280]],
+  ['admin', '/admin?tab=assignments', 'admin-assignments', [1280, 390]],
+  ['admin', '/admin?tab=finance', 'admin-finance', [1280]],
+  ['admin', '/admin?tab=checklist', 'admin-checklist', [390]],
+  ['admin', '/admin?tab=roles', 'admin-roles', [1280]],
 ];
 
 /* ---------- Runner ---------- */
