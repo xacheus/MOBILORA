@@ -69,9 +69,9 @@ export default function Profile() {
     } catch (e2) { toast(e2.message, 'err'); }
   };
 
-  const statusIcon = (s) => s === 'verified' ? <CheckCircle2 size={14} color="var(--green-700)" />
-    : s === 'pending' ? <Clock size={14} color="var(--amber-600)" />
-    : s === 'rejected' ? <XCircle size={14} color="var(--red-700)" />
+  const statusIcon = (s) => s === 'verified' ? <CheckCircle2 size={14} style={{ color: 'var(--brand-700)' }} />
+    : s === 'pending' ? <Clock size={14} style={{ color: 'var(--accent-700)' }} />
+    : s === 'rejected' ? <XCircle size={14} style={{ color: 'var(--danger-700)' }} />
     : <ShieldCheck size={14} className="muted" />;
 
   return (
@@ -118,13 +118,13 @@ export default function Profile() {
                     <StatusPill status={p.status} />
                   </div>
                   {p.business_name && <div className="tiny muted">{p.business_name}</div>}
-                  {p.review_note && <div className="tiny" style={{ color: 'var(--red-700)' }}>Note: {p.review_note}</div>}
+                  {p.review_note && <div className="tiny" style={{ color: 'var(--danger-700)' }}>Note: {p.review_note}</div>}
                   {p.status !== 'verified' && (
                     <button className="btn btn-outline btn-sm mt-1" onClick={() => setDocsFor(p.id)}>
                       <Upload size={13} /> {p.status === 'pending' ? 'Add more documents' : 'Upload verification documents'}
                     </button>
                   )}
-                  {p.status === 'verified' && <div className="tiny" style={{ color: 'var(--green-700)' }}>Verified — your badge shows on all listings.</div>}
+                  {p.status === 'verified' && <div className="tiny" style={{ color: 'var(--brand-700)' }}>Verified — your badge shows on all listings.</div>}
                 </div>
               ))}
             </div>
@@ -161,7 +161,7 @@ export default function Profile() {
               <button className="icon-btn" onClick={() => setDocsFor(null)}>×</button></div>
             <div className="modal-body">
               <div className="banner banner-info mb-2 small"><ShieldCheck size={15} style={{ flexShrink: 0, marginTop: 1 }} />
-                Upload your NRC, driving licence / vehicle documents or council letters. Files stay private — only MOBILORA admins review them.
+                Upload your NRC, driving licence / vehicle documents or council letters. Files stay private — only MOVENTRA admins review them.
               </div>
               <label className="upload-zone">
                 <Upload size={22} style={{ marginBottom: 6 }} />

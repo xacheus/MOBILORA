@@ -1,6 +1,6 @@
-# Deploying MOBILORA
+# Deploying MOVENTRA
 
-MOBILORA ships as **two pieces**:
+MOVENTRA ships as **two pieces**:
 
 | Piece | What it is | Where it runs |
 |---|---|---|
@@ -48,6 +48,7 @@ Environment variables:
 | `COOKIE_SAMESITE` | `none` | Cross-site cookies for the split setup. |
 | `COOKIE_SECURE` | `1` | Required together with `SameSite=None` (HTTPS only). |
 | `MOBILORA_DB` | `/data/mobilora.db` | Optional: point the SQLite file at a mounted volume. |
+| `FCM_SERVICE_ACCOUNT` | `/data/fcm-service-account.json` | Optional: enables FCM web-push fan-out (see README → Push notifications). Never commit this file. |
 
 On Railway/Render attach a **volume** (e.g. mounted at `/data`) and set
 `MOBILORA_DB=/data/mobilora.db` so listings, bookings and uploads survive
@@ -68,6 +69,7 @@ redeploys. Health check: `GET /api/health`.
    | Name | Value |
    |---|---|
    | `VITE_API_BASE` | `https://api.your-host.example` (no trailing slash) |
+   | `VITE_FIREBASE_VAPID_KEY` | Web Push certificate key (optional — enables FCM web push opt-in) |
 
 5. Deploy. Then set `CORS_ORIGINS` on the API host to the exact Vercel origin
    (`https://<project>.vercel.app`, and your custom domain too) and restart the

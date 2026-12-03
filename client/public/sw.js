@@ -1,5 +1,5 @@
-/* MOBILORA service worker — app-shell cache, network-first for API & images. */
-const CACHE = 'mobilora-v1';
+/* MOVENTRA service worker — app-shell cache, network-first for API & images. */
+const CACHE = 'moventra-v2';
 const SHELL = ['/', '/manifest.webmanifest', '/icon.svg'];
 
 self.addEventListener('install', (e) => {

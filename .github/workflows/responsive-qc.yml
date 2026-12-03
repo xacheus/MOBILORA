@@ -1,0 +1,135 @@
+name: Responsive QC
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      shots:
+        description: 'Capture QC screenshots and commit them to the branch'
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Seed demo database
+        run: node server/seed.js --reset
+
+      - name: Build client
+        run: npx vite build
+
+      - name: Install headless Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Start server
+        run: |
+          node server/index.js > server.log 2>&1 &
+          for i in $(seq 1 30); do
+            if curl -sf http://localhost:3000/api/health > /dev/null; then echo "API up"; break; fi
+            sleep 1
+          done
+          curl -sf http://localhost:3000/api/health || (cat server.log && exit 1)
+
+      - name: Run responsive audit
+        id: audit
+        continue-on-error: true
+        run: |
+          if [ "${{ inputs.shots }}" = "true" ] || [ "${{ inputs.shots }}" = "True" ]; then
+            node scripts/audit-responsive.mjs --base http://localhost:3000 --out qc-report --shots --shots-dir qc-shots
+          else
+            node scripts/audit-responsive.mjs --base http://localhost:3000 --out qc-report
+          fi
+
+      - name: Commit screenshots to the branch
+        if: github.event_name == 'workflow_dispatch' && inputs.shots
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ github.head_ref || github.ref_name }}
+        run: |
+          set -e
+          shopt -s nullglob
+          files=(qc-shots/*.jpg)
+          [ ${#files[@]} -gt 0 ] || { echo "No screenshots captured"; exit 0; }
+          # 1. Create a blob per screenshot.
+          items=""
+          for f in "${files[@]}"; do
+            b64=$(base64 -w0 "$f")
+            printf '{"content":"%s","encoding":"base64"}' "$b64" > blob.json
+            sha=$(gh api "repos/$GITHUB_REPOSITORY/git/blobs" --method POST --input blob.json --jq .sha)
+            items+="{\"path\":\"qc-shots/$(basename "$f")\",\"mode\":\"100644\",\"type\":\"blob\",\"sha\":\"$sha\"},"
+          done
+          items="[${items%,}]"
+          # 2. New tree layered on the current branch tip (keeps all other files).
+          ref=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$BRANCH" --jq .object.sha)
+          base_tree=$(gh api "repos/$GITHUB_REPOSITORY/git/commits/$ref" --jq .tree.sha)
+          printf '{"base_tree":"%s","tree":%s}' "$base_tree" "$items" > tree.json
+          tree=$(gh api "repos/$GITHUB_REPOSITORY/git/trees" --method POST --input tree.json --jq .sha)
+          # 3. Single commit + ref update.
+          printf '{"message":"QC: responsive screenshots (%s)","tree":"%s","parents":["%s"]}' "$GITHUB_SHA" "$tree" "$ref" > commit.json
+          commit=$(gh api "repos/$GITHUB_REPOSITORY/git/commits" --method POST --input commit.json --jq .sha)
+          printf '{"sha":"%s"}' "$commit" > ref.json
+          gh api -X PATCH "repos/$GITHUB_REPOSITORY/git/refs/heads/$BRANCH" --input ref.json > /dev/null
+          echo "Screenshots committed to $BRANCH ($commit)"
+
+      - name: Post report to the pull request
+        if: always() && github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          if [ ! -f qc-report.md ]; then
+            echo "## Responsive QC — audit did not produce a report" > comment.md
+            echo "The audit script failed before writing qc-report.md. See the job log." >> comment.md
+          else
+            {
+              echo "<!-- responsive-qc -->"
+              echo ""
+              echo "**Run:** [$RUN_URL]($RUN_URL) · commit \`${GITHUB_SHA:0:7}\`"
+              echo ""
+              head -c 55000 qc-report.md
+            } > comment.md
+          fi
+          jq -Rs '{body: .}' < comment.md > payload.json
+          EXISTING=$(gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" --paginate \
+            --jq '.[] | select(.body | startswith("<!-- responsive-qc -->")) | .id' | head -1)
+          if [ -n "$EXISTING" ]; then
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$EXISTING" --input payload.json > /dev/null
+          else
+            gh pr comment "$PR" --body-file comment.md > /dev/null
+          fi
+          echo "Report posted to PR #$PR"
+
+      - name: Fail on violations
+        if: steps.audit.outcome == 'failure'
+        run: |
+          echo "Responsive QC found violations — see the report comment on this PR."
+          exit 1
+
+      - name: Upload QC report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: responsive-qc-report
+          path: |
+            qc-report.md
+            qc-report.json
+          if-no-files-found: warn

@@ -1,4 +1,4 @@
-/** MOBILORA — auth & account routes. */
+/** MOVENTRA — auth & account routes. */
 import { Router } from 'express';
 import bcrypt from 'bcryptjs';
 import { db, getSetting, logAudit } from '../db.js';

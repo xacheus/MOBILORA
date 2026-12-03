@@ -1,23 +1,25 @@
 /* Transport marketplace search. */
 import React, { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { Search, SlidersHorizontal, Truck } from 'lucide-react';
+import { Search, SlidersHorizontal, Truck, X } from 'lucide-react';
 import { api, VEHICLE_CATEGORIES } from '../api.js';
 import { useLoc } from '../store.jsx';
 import { VehicleCard } from '../components/cards.jsx';
-import { Empty, Spinner } from '../components/ui.jsx';
+import { Empty, CardSkeletonGrid } from '../components/ui.jsx';
 
 export default function TransportSearch() {
   const [params, setParams] = useSearchParams();
   const { locations, locationId, setLocationId } = useLoc();
   const [data, setData] = useState({ vehicles: [], count: 0 });
   const [loading, setLoading] = useState(true);
+  const [filtersOpen, setFiltersOpen] = useState(false);
 
   const q = params.get('q') || '';
   const category = params.get('category') || 'all';
   const min = params.get('min') || '';
   const max = params.get('max') || '';
   const sort = params.get('sort') || 'featured';
+  const activeCount = [q, category !== 'all' && category, min, max, sort !== 'featured' && sort].filter(Boolean).length;
 
   const set = (patch) => {
     const next = new URLSearchParams(params);
@@ -52,7 +54,16 @@ export default function TransportSearch() {
         <Link to="/register?as=driver" className="btn btn-outline"><Truck size={15} /> List your vehicle</Link>
       </div>
 
-      <form className="filter-bar mb-2" onSubmit={(e) => e.preventDefault()}>
+      <div className="row between wrapx mb-2">
+        <button type="button" className="btn btn-outline btn-sm filters-toggle"
+          aria-expanded={filtersOpen} onClick={() => setFiltersOpen((o) => !o)}>
+          <SlidersHorizontal size={14} /> Filters
+          {activeCount > 0 && <span className="badge badge-verified">{activeCount}</span>}
+          {filtersOpen ? <X size={13} /> : null}
+        </button>
+      </div>
+
+      <form className={`filter-bar mb-2 ${filtersOpen ? 'open' : ''}`} onSubmit={(e) => e.preventDefault()}>
         <div className="field">
           <label>Search</label>
           <div className="row" style={{ gap: 6 }}>
@@ -86,11 +97,19 @@ export default function TransportSearch() {
         </div>
       </form>
 
-      {loading ? <Spinner /> : data.vehicles.length ? (
+      <div className="chip-row mb-2" role="group" aria-label="Quick categories">
+        <button className={`chip ${category === 'all' ? 'on' : ''}`} onClick={() => set({ category: 'all' })}>All</button>
+        {[['intercity', 'Town-to-town'], ['goods', 'Goods'], ['parcel', 'Parcels'], ['airport_transfer', 'Airport'], ['taxi', 'Taxi'], ['pickup', 'Pickup']].map(([id, label]) => (
+          <button key={id} className={`chip ${category === id ? 'on' : ''}`} onClick={() => set({ category: id })}>{label}</button>
+        ))}
+      </div>
+
+      {loading ? <CardSkeletonGrid count={6} /> : data.vehicles.length ? (
         <div className="grid cols-3">{data.vehicles.map((v) => <VehicleCard key={v.id} v={v} />)}</div>
       ) : (
         <Empty icon={<Search size={34} />} title="No vehicles match your search"
-          hint="Try a different location, category or price range." />
+          hint="Try a different location, category or price range."
+          action={<button className="btn btn-outline" onClick={() => setParams({}, { replace: true })}>Clear filters</button>} />
       )}
     </div>
   );

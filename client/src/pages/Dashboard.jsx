@@ -1,6 +1,6 @@
 /* Provider dashboard: overview, vehicles, bookings, earnings, reviews, subscription. */
 import React, { useEffect, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import {
   Truck, Building2, Wallet, Star, Plus, Pause, Play, Trash2,
   Sparkles, CreditCard, TrendingUp, CalendarDays
@@ -18,7 +18,11 @@ const emptyVehicle = { title: '', category: 'taxi', make: '', model: '', year: '
 
 export default function Dashboard() {
   const [params, setParams] = useSearchParams();
-  const tab = params.get('tab') || 'overview';
+  const location = useLocation();
+  // Tab can come from ?tab= or from the /dashboard/<tab> path segment (deep links
+  // like /dashboard/vehicles?new=1 from registration keep working).
+  const pathTab = location.pathname.split('/').filter(Boolean)[1];
+  const tab = params.get('tab') || (TABS.some(([id]) => id === pathTab) ? pathTab : 'overview');
   const { user, refresh } = useAuth();
   const { locations } = useLoc();
   const toast = useToast();
@@ -44,7 +48,12 @@ export default function Dashboard() {
   };
   useEffect(() => { if (user) loadAll(); }, [user]);
   useEffect(() => {
-    if (params.get('new') === '1' && vehicles) { openNew(); setParams({}, { replace: true }); }
+    if (params.get('new') === '1' && vehicles) {
+      openNew();
+      const next = new URLSearchParams(params);
+      next.delete('new');
+      setParams(next, { replace: true });   // keep ?tab= intact
+    }
   }, [params, vehicles]);
 
   if (!user) return <Empty title="Sign in to open your dashboard" action={<Link className="btn btn-primary" to="/login">Sign in</Link>} />;
@@ -205,7 +214,7 @@ export default function Dashboard() {
                   <tbody>
                     {vehicles.map((v) => (
                       <tr key={v.id}>
-                        <td>
+                        <td data-label="Vehicle">
                           <div className="row" style={{ gap: 8 }}>
                             {v.photos?.[0] && <img src={mediaUrl(v.photos[0])} alt="" style={{ width: 46, height: 34, objectFit: 'cover', borderRadius: 6 }} />}
                             <div>
@@ -214,11 +223,11 @@ export default function Dashboard() {
                             </div>
                           </div>
                         </td>
-                        <td className="small">{catLabel(VEHICLE_CATEGORIES, v.category)}</td>
-                        <td className="small bold">{fmtZMW(v.price)}<span className="tiny muted">/{v.price_unit}</span></td>
-                        <td><StatusPill status={v.status} /></td>
-                        <td>{v.is_featured ? <Badge kind="featured">Featured</Badge> : <span className="tiny muted">—</span>}</td>
-                        <td>
+                        <td className="small" data-label="Category">{catLabel(VEHICLE_CATEGORIES, v.category)}</td>
+                        <td className="small bold" data-label="Price">{fmtZMW(v.price)}<span className="tiny muted">/{v.price_unit}</span></td>
+                        <td data-label="Status"><StatusPill status={v.status} /></td>
+                        <td data-label="Featured">{v.is_featured ? <Badge kind="featured">Featured</Badge> : <span className="tiny muted">—</span>}</td>
+                        <td className="actions">
                           <div className="row" style={{ gap: 4, justifyContent: 'flex-end' }}>
                             <button className="btn btn-ghost btn-sm" onClick={() => openEdit(v)}>Edit</button>
                             {v.status === 'active' && <button className="btn btn-ghost btn-sm" onClick={() => setStatus(v, 'paused')} title="Pause"><Pause size={14} /></button>}
@@ -245,13 +254,13 @@ export default function Dashboard() {
                   <tbody>
                     {bookings.map((b) => (
                       <tr key={b.id}>
-                        <td><span className="ref-code">{b.ref}</span></td>
-                        <td className="small">{b.pickup} → {b.destination}<div className="tiny muted">{b.vehicle?.title}</div></td>
-                        <td className="small">{fmtDate(b.trip_date)} {b.trip_time || ''}</td>
-                        <td className="small">{b.customer?.name}</td>
-                        <td className="small bold">{fmtZMW(b.price)}</td>
-                        <td><StatusPill status={b.status} /></td>
-                        <td><Link className="btn btn-outline btn-sm" to={`/bookings/${b.id}`}>Manage</Link></td>
+                        <td data-label="Ref"><span className="ref-code">{b.ref}</span></td>
+                        <td className="small" data-label="Trip">{b.pickup} → {b.destination}<div className="tiny muted">{b.vehicle?.title}</div></td>
+                        <td className="small" data-label="Date">{fmtDate(b.trip_date)} {b.trip_time || ''}</td>
+                        <td className="small" data-label="Customer">{b.customer?.name}</td>
+                        <td className="small bold" data-label="Price">{fmtZMW(b.price)}</td>
+                        <td data-label="Status"><StatusPill status={b.status} /></td>
+                        <td className="actions"><Link className="btn btn-outline btn-sm" to={`/bookings/${b.id}`}>Manage</Link></td>
                       </tr>
                     ))}
                   </tbody>
@@ -277,9 +286,9 @@ export default function Dashboard() {
                         <tbody>
                           {earnings.map((e) => (
                             <tr key={e.month}>
-                              <td className="small">{e.month}</td><td className="small">{e.trips}</td>
-                              <td className="small">{fmtZMW(e.gross)}</td><td className="small">{fmtZMW(e.commission)}</td>
-                              <td className="small bold">{fmtZMW(e.gross - e.commission)}</td>
+                              <td className="small" data-label="Month">{e.month}</td><td className="small" data-label="Trips">{e.trips}</td>
+                              <td className="small" data-label="Gross">{fmtZMW(e.gross)}</td><td className="small" data-label="Commission">{fmtZMW(e.commission)}</td>
+                              <td className="small bold" data-label="Net">{fmtZMW(e.gross - e.commission)}</td>
                             </tr>
                           ))}
                         </tbody>
@@ -319,7 +328,7 @@ export default function Dashboard() {
               )}
               <div className="grid cols-4">
                 {Object.entries(settings.subscriptions || {}).map(([key, cfg]) => (
-                  <div className="card card-pad" key={key} style={summary.subscription?.plan === key ? { borderColor: 'var(--green-700)' } : undefined}>
+                  <div className="card card-pad" key={key} style={summary.subscription?.plan === key ? { borderColor: 'var(--brand-700)' } : undefined}>
                     <h3>{cfg.label}</h3>
                     <div className="price-big" style={{ fontSize: 22 }}>{fmtZMW(cfg.price)}<span className="small muted" style={{ fontWeight: 600 }}>/mo</span></div>
                     <p className="small muted">{cfg.perks}</p>
@@ -397,7 +406,7 @@ export default function Dashboard() {
                 <option value="mtn_momo">MTN Mobile Money</option>
                 <option value="airtel_momo">Airtel Money</option>
                 <option value="bank_transfer">Bank transfer</option>
-                <option value="cash">Cash at MOBILORA office</option>
+                <option value="cash">Cash at MOVENTRA office</option>
               </select>
             </Field>
             <p className="tiny muted">You'll be charged {fmtZMW((settings?.featured_price ?? 250))} per week once the provider confirms the payment.</p>

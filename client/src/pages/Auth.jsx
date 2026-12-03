@@ -3,6 +3,7 @@ import React, { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Truck, Building2, ShieldCheck } from 'lucide-react';
 import { useAuth } from '../store.jsx';
+import { api } from '../api.js';
 import { Field } from '../components/ui.jsx';
 
 export function Login() {
@@ -34,20 +35,21 @@ export function Login() {
           <button className="btn btn-primary btn-block btn-lg" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</button>
         </form>
         <p className="small center mt-2" style={{ margin: '14px 0 0' }}>
-          New to MOBILORA? <Link to="/register">Create a free account</Link>
+          New to MOVENTRA? <Link to="/register">Create a free account</Link>
         </p>
       </div>
 
-      <div className="card card-pad mt-2" style={{ background: 'var(--green-50)' }}>
+      <div className="card card-pad mt-2" style={{ background: 'var(--brand-50)' }}>
         <strong className="small">Demo accounts</strong>
         <p className="tiny muted" style={{ margin: '4px 0 8px' }}>Password for all demo accounts: <span className="ref-code">Password123!</span></p>
         <div className="col" style={{ gap: 4 }}>
           {[['admin@mobilora.zm', 'Administrator'], ['joseph@mobilora.zm', 'Driver / vehicle owner (Chama)'],
             ['grace@mobilora.zm', 'Landlord + agent (Lusaka)'], ['patient@mobilora.zm', 'Customer'],
             ['faith@mobilora.zm', 'Landlord — pending verification']].map(([em, label]) => (
-            <button key={em} className="btn btn-outline btn-sm" style={{ justifyContent: 'space-between' }}
+            <button key={em} className="btn btn-outline btn-sm"
+              style={{ justifyContent: 'space-between', whiteSpace: 'normal', flexWrap: 'wrap', gap: 2, textAlign: 'left' }}
               onClick={() => setForm({ email: em, password: 'Password123!' })}>
-              <span>{label}</span><span className="tiny muted">{em}</span>
+              <span>{label}</span><span className="tiny muted" style={{ overflowWrap: 'anywhere' }}>{em}</span>
             </button>
           ))}
         </div>
@@ -84,9 +86,9 @@ export function Register() {
         <h1 style={{ fontSize: 22 }}>Create your free account</h1>
         <p className="muted small">One account for transport and properties. Add provider roles any time from your profile.</p>
 
-        <div className="row mb-2" style={{ gap: 8 }}>
-          <div className="chip" style={{ flex: 1, justifyContent: 'center', display: 'flex' }}><Truck size={14} /> Book or offer transport</div>
-          <div className="chip" style={{ flex: 1, justifyContent: 'center', display: 'flex' }}><Building2 size={14} /> Rent or list property</div>
+        <div className="row wrapx mb-2" style={{ gap: 8 }}>
+          <div className="chip" style={{ flex: '1 1 180px', justifyContent: 'center', display: 'flex', whiteSpace: 'normal', textAlign: 'center' }}><Truck size={14} style={{ flexShrink: 0 }} /> Book or offer transport</div>
+          <div className="chip" style={{ flex: '1 1 180px', justifyContent: 'center', display: 'flex', whiteSpace: 'normal', textAlign: 'center' }}><Building2 size={14} style={{ flexShrink: 0 }} /> Rent or list property</div>
         </div>
 
         {err && <div className="banner banner-err mb-2">{err}</div>}

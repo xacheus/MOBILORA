@@ -146,7 +146,7 @@ export default function BookingDetail() {
               </div>
             )}
             <p className="tiny muted mt-1">
-              Payments stay "awaiting provider confirmation" until the payment provider verifies them — MOBILORA never marks
+              Payments stay "awaiting provider confirmation" until the payment provider verifies them — MOVENTRA never marks
               money as paid on your word alone. Cash payments are confirmed by the provider when received.
             </p>
           </div>
@@ -198,10 +198,10 @@ export default function BookingDetail() {
                 <button className="btn btn-primary btn-block" disabled={busy} onClick={() => act('start')}>Start trip</button>
               )}
               {isProvider && ['accepted', 'in_progress'].includes(b.status) && (
-                <button className="btn btn-amber btn-block" disabled={busy} onClick={() => act('complete')}>Complete trip</button>
+                <button className="btn btn-primary btn-block" disabled={busy} onClick={() => act('complete')}>Complete trip</button>
               )}
               {isCustomer && b.status === 'completed' && !b.has_review && (
-                <button className="btn btn-amber btn-block" onClick={() => setReview(true)}><Star size={15} /> Review this trip</button>
+                <button className="btn btn-outline btn-block" onClick={() => setReview(true)}><Star size={15} /> Review this trip</button>
               )}
               {['pending', 'accepted', 'in_progress'].includes(b.status) && (
                 <button className="btn btn-danger btn-block" onClick={() => setCancel(true)}>Cancel booking</button>
@@ -226,7 +226,7 @@ export default function BookingDetail() {
             )}
             {pForm.method === 'bank_transfer' && (
               <div className="banner banner-info mb-2 small">
-                Transfer to: MOBILORA ZM · Zanaco 0100-1234567-01 · use reference {b.ref}. The provider confirms receipt.
+                Transfer to: MOVENTRA ZM · Zanaco 0100-1234567-01 · use reference {b.ref}. The provider confirms receipt.
               </div>
             )}
             {pForm.method === 'cash' && (

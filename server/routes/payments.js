@@ -1,5 +1,5 @@
 /**
- * MOBILORA — payments.
+ * MOVENTRA — payments.
  *
  * IMPORTANT (per product policy): a payment is NEVER marked 'confirmed'
  * merely because the user submitted it. Confirmation requires verified

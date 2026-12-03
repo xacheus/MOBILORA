@@ -1,23 +1,25 @@
 /* Property marketplace search. */
 import React, { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { Search, Building2 } from 'lucide-react';
+import { Search, Building2, SlidersHorizontal, X } from 'lucide-react';
 import { api, PROPERTY_CATEGORIES } from '../api.js';
 import { useLoc } from '../store.jsx';
 import { PropertyCard } from '../components/cards.jsx';
-import { Empty, Spinner } from '../components/ui.jsx';
+import { Empty, CardSkeletonGrid } from '../components/ui.jsx';
 
 export default function PropertySearch() {
   const [params, setParams] = useSearchParams();
   const { locations, locationId, setLocationId } = useLoc();
   const [data, setData] = useState({ properties: [], count: 0 });
   const [loading, setLoading] = useState(true);
+  const [filtersOpen, setFiltersOpen] = useState(false);
 
   const q = params.get('q') || '';
   const category = params.get('category') || 'all';
   const max_rent = params.get('max_rent') || '';
   const bedrooms = params.get('bedrooms') || 'any';
   const sort = params.get('sort') || 'featured';
+  const activeCount = [q, category !== 'all' && category, max_rent, bedrooms !== 'any' && bedrooms, sort !== 'featured' && sort].filter(Boolean).length;
 
   const set = (patch) => {
     const next = new URLSearchParams(params);
@@ -52,7 +54,16 @@ export default function PropertySearch() {
         <Link to="/register?as=landlord" className="btn btn-outline"><Building2 size={15} /> List a property</Link>
       </div>
 
-      <form className="filter-bar mb-2" onSubmit={(e) => e.preventDefault()}>
+      <div className="row between wrapx mb-2">
+        <button type="button" className="btn btn-outline btn-sm filters-toggle"
+          aria-expanded={filtersOpen} onClick={() => setFiltersOpen((o) => !o)}>
+          <SlidersHorizontal size={14} /> Filters
+          {activeCount > 0 && <span className="badge badge-verified">{activeCount}</span>}
+          {filtersOpen ? <X size={13} /> : null}
+        </button>
+      </div>
+
+      <form className={`filter-bar mb-2 ${filtersOpen ? 'open' : ''}`} onSubmit={(e) => e.preventDefault()}>
         <div className="field">
           <label>Search</label>
           <input className="input" placeholder="Town, area, keyword…" value={q} onChange={(e) => set({ q: e.target.value })} aria-label="Search properties" />
@@ -90,11 +101,19 @@ export default function PropertySearch() {
         </div>
       </form>
 
-      {loading ? <Spinner /> : data.properties.length ? (
+      <div className="chip-row mb-2" role="group" aria-label="Quick types">
+        <button className={`chip ${category === 'all' ? 'on' : ''}`} onClick={() => set({ category: 'all' })}>All types</button>
+        {[['bedsitter', 'Bedsitter'], ['self_contained', 'Self-contained'], ['two_bedroom', '2-bedroom'], ['family_house', 'Family house'], ['shop', 'Shop'], ['land', 'Land']].map(([id, label]) => (
+          <button key={id} className={`chip ${category === id ? 'on' : ''}`} onClick={() => set({ category: id })}>{label}</button>
+        ))}
+      </div>
+
+      {loading ? <CardSkeletonGrid count={6} /> : data.properties.length ? (
         <div className="grid cols-3">{data.properties.map((p) => <PropertyCard key={p.id} p={p} />)}</div>
       ) : (
         <Empty icon={<Search size={34} />} title="No properties match your search"
-          hint="Try another location, type or budget." />
+          hint="Try another location, type or budget."
+          action={<button className="btn btn-outline" onClick={() => setParams({}, { replace: true })}>Clear filters</button>} />
       )}
     </div>
   );

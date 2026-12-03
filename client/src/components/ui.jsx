@@ -1,4 +1,4 @@
-/* MOBILORA shared UI atoms. */
+/* MOVENTRA shared UI atoms. */
 import React, { useEffect, useState } from 'react';
 import { Star, ShieldCheck, X, Inbox, Loader2 } from 'lucide-react';
 import { statusLabel, apiUrl, mediaUrl } from '../api.js';
@@ -31,9 +31,33 @@ export const Empty = ({ icon, title, hint, action }) => (
   </div>
 );
 
-export const Spinner = () => (
-  <div className="center" style={{ padding: 40, color: 'var(--ink-400)' }}>
-    <Loader2 size={26} className="spin" style={{ animation: 'sk 1s linear infinite' }} />
+export const Spinner = ({ label }) => (
+  <div className="center" style={{ padding: 40, color: 'var(--n-400)' }}>
+    <Loader2 size={26} className="spinner" aria-label={label || 'Loading'} />
+  </div>
+);
+
+/* Skeletons: first loads use placeholders, never spinners (per design system). */
+export const CardSkeleton = () => (
+  <div className="list-card" aria-hidden="true">
+    <div className="skeleton" style={{ aspectRatio: '4 / 3', borderRadius: 0 }} />
+    <div className="body" style={{ gap: 8 }}>
+      <div className="skeleton" style={{ height: 14, width: '82%' }} />
+      <div className="skeleton" style={{ height: 11, width: '58%' }} />
+      <div className="skeleton" style={{ height: 16, width: '40%', marginTop: 6 }} />
+    </div>
+  </div>
+);
+
+export const CardSkeletonGrid = ({ count = 6 }) => (
+  <div className="grid cols-3">{Array.from({ length: count }, (_, i) => <CardSkeleton key={i} />)}</div>
+);
+
+export const RowSkeleton = ({ count = 4 }) => (
+  <div className="col" style={{ gap: 10 }} aria-hidden="true">
+    {Array.from({ length: count }, (_, i) => (
+      <div key={i} className="skeleton" style={{ height: 64, borderRadius: 'var(--r-lg)' }} />
+    ))}
   </div>
 );
 
@@ -117,7 +141,7 @@ export const StarInput = ({ value, onChange }) => (
   <div className="row" style={{ gap: 4 }}>
     {[1, 2, 3, 4, 5].map((n) => (
       <button key={n} type="button" onClick={() => onChange(n)} aria-label={`${n} stars`}
-        style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 2, color: n <= value ? 'var(--amber-500)' : 'var(--line)' }}>
+        style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 2, color: n <= value ? 'var(--accent-500)' : 'var(--n-300)' }}>
         <Star size={26} fill="currentColor" strokeWidth={0} />
       </button>
     ))}

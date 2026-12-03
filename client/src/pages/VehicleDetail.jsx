@@ -2,7 +2,7 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
-  MapPin, Calendar, Users, Gauge, Phone, MessageSquare, Heart, Flag,
+  MapPin, Phone, MessageSquare, Heart, Flag,
   ShieldCheck, Star, ArrowLeft, CheckCircle2
 } from 'lucide-react';
 import { api, fmtZMW, fmtDate, VEHICLE_CATEGORIES, catLabel, mediaUrl } from '../api.js';
@@ -73,13 +73,33 @@ export default function VehicleDetail() {
       <Link to="/transport" className="btn btn-ghost btn-sm mb-2"><ArrowLeft size={14} /> Back to transport</Link>
 
       <div className="gallery mb-2">
-        <div className="main">{photos[shot] ? <img src={mediaUrl(photos[shot])} alt={v.title} /> : <div className="skeleton" style={{ height: '100%' }} />}</div>
-        <div className="side">
-          {photos.slice(1, 3).map((p, i) => (
-            <img key={i} src={mediaUrl(p)} alt="" onClick={() => setShot(i + 1)} style={{ cursor: 'pointer' }} />
-          ))}
-          {photos.length < 2 && <img src={mediaUrl(photos[0])} alt="" style={{ filter: 'brightness(.7)' }} onClick={() => setShot(0)} />}
+        {/* Desktop: mosaic with click-to-expand */}
+        <div className={`gallery-desktop ${photos.length < 2 ? 'single' : ''}`}>
+          <div className="main">{photos[shot] ? <img src={mediaUrl(photos[shot])} alt={v.title} /> : <div className="skeleton" style={{ height: '100%' }} />}</div>
+          {photos.length > 1 && (
+            <div className="side">
+              <div className="cell"><img src={mediaUrl(photos[1])} alt="" onClick={() => setShot(1)} style={{ cursor: 'pointer' }} /></div>
+              <div className="cell">
+                <img src={mediaUrl(photos[2] || photos[0])} alt=""
+                  onClick={() => setShot(photos[2] ? 2 : 0)} style={{ cursor: 'pointer' }} />
+                {photos.length > 3 && (
+                  <button className="more" onClick={() => setShot(3)}>+{photos.length - 3} more</button>
+                )}
+              </div>
+            </div>
+          )}
         </div>
+        {/* Mobile: swipeable photo strip (deliberate horizontal-scroll component) */}
+        {photos.length > 0 && (
+          <div className="gallery-swipe">
+            <div className="track">
+              {photos.map((p, i) => <img key={i} src={mediaUrl(p)} alt={`${v.title} — photo ${i + 1}`} loading={i === 0 ? 'eager' : 'lazy'} />)}
+            </div>
+            {photos.length > 1 && (
+              <div className="dots">{photos.map((_, i) => <i key={i} className={i === shot ? 'on' : ''} />)}</div>
+            )}
+          </div>
+        )}
       </div>
 
       <div className="detail-grid">
@@ -93,9 +113,16 @@ export default function VehicleDetail() {
           <h1 style={{ marginBottom: 6 }}>{v.title}</h1>
           <div className="row wrapx muted small mb-2" style={{ gap: 12 }}>
             <span><MapPin size={13} style={{ verticalAlign: -2 }} /> {v.location_name}{v.district ? ` · ${v.district}` : ''}</span>
-            {v.seats ? <span><Users size={13} style={{ verticalAlign: -2 }} /> {v.seats} seats</span> : null}
-            {v.load_capacity ? <span><Gauge size={13} style={{ verticalAlign: -2 }} /> {v.load_capacity}</span> : null}
-            {v.year ? <span>{v.make} {v.model} · {v.year}</span> : null}
+            {v.owner_phone && <span><Phone size={13} style={{ verticalAlign: -2 }} /> Contact available</span>}
+          </div>
+
+          {/* Key facts — answers "does it fit?" above the fold */}
+          <div className="facts-bar mb-2">
+            <div className="fact"><div className="k">Price</div><div className="v">{fmtZMW(v.price)}<span className="tiny muted"> /{v.price_unit}</span></div></div>
+            <div className="fact"><div className="k">Category</div><div className="v">{catLabel(VEHICLE_CATEGORIES, v.category)}</div></div>
+            {v.seats ? <div className="fact"><div className="k">Seats</div><div className="v">{v.seats}</div></div> : null}
+            {v.load_capacity ? <div className="fact"><div className="k">Load</div><div className="v">{v.load_capacity}</div></div> : null}
+            {v.year ? <div className="fact"><div className="k">Vehicle</div><div className="v">{v.make} {v.model} · {v.year}</div></div> : null}
           </div>
 
           {v.description && <div className="card card-pad mb-2"><h3>About this vehicle</h3><p style={{ margin: 0, whiteSpace: 'pre-wrap' }}>{v.description}</p></div>}
@@ -147,8 +174,8 @@ export default function VehicleDetail() {
             <button className="btn btn-primary btn-lg btn-block mb-1" onClick={() => (user ? setBooking(true) : nav('/login'))}>
               Request booking
             </button>
-            <button className={`btn btn-block ${v.is_favorite ? 'btn-amber' : 'btn-outline'}`} onClick={toggleFav}>
-              <Heart size={15} fill={v.is_favorite ? 'currentColor' : 'none'} /> {v.is_favorite ? 'Saved' : 'Save to favourites'}
+            <button className={`btn btn-block ${v.is_favorite ? 'btn-accent' : 'btn-outline'}`} onClick={toggleFav}>
+              <Heart size={15} fill={v.is_favorite ? 'currentColor' : 'none'} /> {v.is_favorite ? 'Saved' : 'Save listing'}
             </button>
             <button className="btn btn-ghost btn-sm btn-block mt-1" onClick={() => (user ? setReport(true) : nav('/login'))}>
               <Flag size={13} /> Report suspicious listing
@@ -169,6 +196,17 @@ export default function VehicleDetail() {
           <div className="grid cols-3">{data.others.map((o) => <VehicleCard key={o.id} v={o} />)}</div>
         </>
       )}
+
+      {/* Sticky mobile CTA — price + single primary action, always reachable */}
+      <div className="cta-bar">
+        <div className="price-col grow">
+          <div className="price-big" style={{ fontSize: 18 }}>{fmtZMW(v.price)}<span className="tiny muted" style={{ fontWeight: 600 }}> /{v.price_unit}</span></div>
+          <div className="tiny muted">{v.location_name}</div>
+        </div>
+        <button className="btn btn-primary btn-lg" style={{ flexShrink: 0 }} onClick={() => (user ? setBooking(true) : nav('/login'))}>
+          Request booking
+        </button>
+      </div>
 
       {booking && (
         <Modal title={`Book: ${v.title}`} onClose={() => setBooking(null)}>
@@ -198,7 +236,7 @@ export default function VehicleDetail() {
                 <option value="" disabled>Choose a reason…</option>
                 <option>Fake or stolen vehicle</option>
                 <option>Photos not of this vehicle</option>
-                <option>Provider asks for payment outside MOBILORA</option>
+                <option>Provider asks for payment outside MOVENTRA</option>
                 <option>Unsafe vehicle or driver</option>
                 <option>Scam — paid and received nothing</option>
                 <option>Other</option>
@@ -206,7 +244,7 @@ export default function VehicleDetail() {
             </Field>
             <Field label="Details"><textarea className="input" name="details" placeholder="Describe what happened…" /></Field>
             <button className="btn btn-danger btn-block">Submit report</button>
-            <p className="tiny muted mt-1">Reports are confidential and reviewed by the MOBILORA trust & safety team.</p>
+            <p className="tiny muted mt-1">Reports are confidential and reviewed by the MOVENTRA trust & safety team.</p>
           </form>
         </Modal>
       )}

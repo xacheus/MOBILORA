@@ -1,4 +1,4 @@
-/* MOBILORA global state: auth session, selected location, toasts. */
+/* MOVENTRA global state: auth session, selected location, toasts. */
 import React, { createContext, useContext, useEffect, useState, useCallback } from 'react';
 import { api } from './api.js';
 

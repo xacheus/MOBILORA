@@ -1,4 +1,4 @@
-/** MOBILORA — auth middleware (JWT in httpOnly cookie + role guards). */
+/** MOVENTRA — auth middleware (JWT in httpOnly cookie + role guards). */
 import jwt from 'jsonwebtoken';
 import { db } from '../db.js';
 

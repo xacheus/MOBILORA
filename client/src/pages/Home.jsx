@@ -1,83 +1,86 @@
-/* MOBILORA homepage — two marketplaces, one trusted platform. */
+/* MOVENTRA homepage — brand promise → search → services → featured → recent → trust → list-with-us. */
 import React, { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   Search, Truck, Building2, ShieldCheck, MessageSquare, CreditCard,
-  MapPin, Star, ArrowRight, Car, Package, Sofa, Boxes, Plane, Bus, Bike, Briefcase, PartyPopper, Route
+  MapPin, Star, ArrowRight, KeyRound, Map, Store, Hotel, Package, CalendarClock, Heart
 } from 'lucide-react';
-import { api, VEHICLE_CATEGORIES, PROPERTY_CATEGORIES } from '../api.js';
-import { useLoc } from '../store.jsx';
+import { api } from '../api.js';
+import { useAuth, useLoc } from '../store.jsx';
 import { VehicleCard, PropertyCard } from '../components/cards.jsx';
-import { Empty } from '../components/ui.jsx';
+import { CardSkeletonGrid } from '../components/ui.jsx';
 
-const TRANSPORT_ICONS = {
-  car_hire: Car, private_with_driver: Car, taxi: Bike, airport_transfer: Plane, intercity: Route,
-  pickup: Truck, van: Truck, truck: Truck, goods: Package, furniture: Sofa,
-  building_materials: Boxes, parcel: Briefcase, event: PartyPopper
-};
-const PROPERTY_ICONS = {
-  single_room: Bike, self_contained: Bike, bedsitter: Bike, one_bedroom: Building2, two_bedroom: Building2,
-  three_bedroom: Building2, family_house: Building2, apartment: Building2, student: Briefcase,
-  shop: Briefcase, office: Briefcase, warehouse: Boxes, guest_house: Building2, land: MapPin
-};
+const SERVICES = [
+  { to: '/transport', icon: Truck, title: 'Transport', desc: 'Taxis, minibuses, cars' },
+  { to: '/transport?category=goods', icon: Package, title: 'Delivery', desc: 'Goods, parcels, materials' },
+  { to: '/properties', icon: KeyRound, title: 'Rent a property', desc: 'Rooms to family homes' },
+  { to: '/properties?category=land', icon: Map, title: 'Land for sale', desc: 'Plots, docs on file' },
+  { to: '/properties?category=shop', icon: Store, title: 'Commercial', desc: 'Shops, offices, storage' },
+  { to: '/properties?category=guest_house', icon: Hotel, title: 'Lodges', desc: 'Guest houses & stays' },
+];
 
 export default function Home() {
   const [tab, setTab] = useState('transport');
   const [q, setQ] = useState('');
+  const [loading, setLoading] = useState(true);
   const [featuredV, setFeaturedV] = useState([]);
   const [featuredP, setFeaturedP] = useState([]);
-  const [newV, setNewV] = useState([]);
-  const [newP, setNewP] = useState([]);
+  const [recent, setRecent] = useState([]);
+  const { user } = useAuth();
   const { locations, locationId, setLocationId } = useLoc();
   const nav = useNavigate();
 
   useEffect(() => {
-    api.get('/api/vehicles').then((d) => {
-      setFeaturedV(d.vehicles.filter((v) => v.is_featured).slice(0, 3));
-      setNewV(d.vehicles.slice(0, 3));
-    }).catch(() => {});
-    api.get('/api/properties').then((d) => {
-      setFeaturedP(d.properties.filter((p) => p.is_featured).slice(0, 3));
-      setNewP(d.properties.slice(0, 3));
-    }).catch(() => {});
+    Promise.all([
+      api.get('/api/vehicles?sort=newest').catch(() => ({ vehicles: [] })),
+      api.get('/api/properties?sort=newest').catch(() => ({ properties: [] })),
+    ]).then(([vs, ps]) => {
+      setFeaturedV(vs.vehicles.filter((v) => v.is_featured).slice(0, 3));
+      setFeaturedP(ps.properties.filter((p) => p.is_featured).slice(0, 3));
+      // Interleave newest transport + property listings for the "recently added" rail.
+      const a = vs.vehicles.slice(0, 4).map((v) => ({ kind: 'v', item: v }));
+      const b = ps.properties.slice(0, 4).map((p) => ({ kind: 'p', item: p }));
+      setRecent([...a.slice(0, 2), ...b.slice(0, 2), ...a.slice(2, 3), ...b.slice(2, 3)]);
+    }).finally(() => setLoading(false));
   }, []);
 
   const search = (e) => {
     e.preventDefault();
     const params = new URLSearchParams();
     if (q.trim()) params.set('q', q.trim());
-    if (tab === 'transport') nav(`/transport?${params}`);
-    else nav(`/properties?${params}`);
+    nav(`${tab === 'transport' ? '/transport' : '/properties'}?${params}`);
   };
 
   return (
     <div>
+      {/* 1 · Brand promise + main discovery */}
       <section className="hero">
+        <div className="hero-photo" role="img" aria-label="Transport and homes across Zambia" />
+        <div className="hero-scrim" />
         <div className="hero-inner">
-          <span className="kicker"><MapPin size={13} /> Launching in Chama District, Zambia</span>
-          <h1>Book trusted transport. Rent a home you'll love.</h1>
+          <span className="kicker"><MapPin size={13} /> Now serving Chama District · growing nationwide</span>
+          <h1>Move, deliver and find your place in Zambia.</h1>
           <p className="lead">
-            MOBILORA connects you with verified drivers, vehicle owners, landlords and agents
-            across Zambia — one account, two marketplaces, real reviews.
+            Book trusted transport and deliveries, rent or buy homes, and find land —
+            from verified drivers, landlords and agents, with real reviews behind every listing.
           </p>
 
           <form className="search-box" onSubmit={search} role="search">
-            <div className="search-tabs">
-              <button type="button" className={tab === 'transport' ? 'on' : ''} onClick={() => setTab('transport')}>
-                <Truck size={15} style={{ verticalAlign: -3 }} /> Transport & deliveries
+            <div className="search-tabs" role="tablist" aria-label="Search what">
+              <button type="button" role="tab" aria-selected={tab === 'transport'} className={tab === 'transport' ? 'on' : ''} onClick={() => setTab('transport')}>
+                <Truck size={15} /> Transport & delivery
               </button>
-              <button type="button" className={tab === 'property' ? 'on' : ''} onClick={() => setTab('property')}>
-                <Building2 size={15} style={{ verticalAlign: -3 }} /> Houses & rooms
+              <button type="button" role="tab" aria-selected={tab === 'property'} className={tab === 'property' ? 'on' : ''} onClick={() => setTab('property')}>
+                <Building2 size={15} /> Property & land
               </button>
             </div>
             <div className="search-fields">
-              <input className="input" placeholder={tab === 'transport' ? 'e.g. pickup, minibus, airport…' : 'e.g. 2-bedroom, bedsitter, shop…'}
-                value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search" />
+              <input className="input" placeholder={tab === 'transport' ? 'Pickup, minibus, airport transfer…' : '2-bedroom, bedsitter, plot, shop…'}
+                value={q} onChange={(e) => setQ(e.target.value)} aria-label="What are you looking for?" />
               <select className="input" value={locationId} onChange={(e) => setLocationId(e.target.value)} aria-label="Location">
                 <option value="all">All Zambia</option>
                 {locations.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
               </select>
-              <input className="input" type="date" aria-label="Date" disabled={tab === 'property'} />
               <button className="btn btn-primary" type="submit"><Search size={16} /> Search</button>
             </div>
           </form>
@@ -85,60 +88,81 @@ export default function Home() {
       </section>
 
       <div className="wrap">
-        {/* Categories */}
+        {/* 2 · Services, organised — compact responsive grid, no forced swiping */}
         <div className="section-head">
           <div>
             <h2>What do you need today?</h2>
-            <p className="muted small" style={{ margin: 0 }}>Popular categories across both marketplaces</p>
+            <p className="sub">Six services, one trusted marketplace</p>
+          </div>
+          <Link to="/explore" className="btn btn-ghost btn-sm">Explore all <ArrowRight size={14} /></Link>
+        </div>
+        <div className="grid cols-6">
+          {SERVICES.map((s) => (
+            <Link key={s.title} to={s.to} className="cat-tile">
+              <span className="ic"><s.icon size={18} /></span>
+              <span>
+                <span style={{ display: 'block', color: 'inherit' }}>{s.title}</span>
+                <span className="desc">{s.desc}</span>
+              </span>
+            </Link>
+          ))}
+        </div>
+
+        {/* 3 · Featured */}
+        <div className="section-head">
+          <div>
+            <h2>Featured this week</h2>
+            <p className="sub">Hand-picked, verified listings from trusted providers</p>
           </div>
         </div>
-        <div className="grid cols-4">
-          {['intercity', 'goods', 'building_materials', 'airport_transfer'].map((id) => {
-            const Icon = TRANSPORT_ICONS[id];
-            const cat = VEHICLE_CATEGORIES.find((c) => c.id === id);
-            return (
-              <Link key={id} className="cat-tile" to={`/transport?category=${id}`}>
-                <span className="ic"><Icon size={20} /></span>
-                {cat.label}
-              </Link>
-            );
-          })}
-          {['two_bedroom', 'bedsitter', 'shop', 'land'].map((id) => {
-            const Icon = PROPERTY_ICONS[id];
-            const cat = PROPERTY_CATEGORIES.find((c) => c.id === id);
-            return (
-              <Link key={id} className="cat-tile" to={`/properties?category=${id}`}>
-                <span className="ic"><Icon size={20} /></span>
-                {cat.label}
-              </Link>
-            );
-          })}
-        </div>
-
-        {/* Featured transport */}
-        <div className="section-head">
-          <h2>Featured transport</h2>
-          <Link to="/transport" className="btn btn-ghost btn-sm">See all <ArrowRight size={14} /></Link>
-        </div>
-        {featuredV.length ? (
-          <div className="grid cols-3">{featuredV.map((v) => <VehicleCard key={v.id} v={v} />)}</div>
+        {loading ? (
+          <CardSkeletonGrid count={3} />
+        ) : featuredV.length + featuredP.length > 0 ? (
+          <div className="grid cols-3">
+            {featuredV.map((v) => <VehicleCard key={`v${v.id}`} v={v} />)}
+            {featuredP.slice(0, Math.max(0, 3 - featuredV.length)).map((p) => <PropertyCard key={`p${p.id}`} p={p} />)}
+          </div>
         ) : (
-          <Empty title="No featured listings yet" hint="Be the first — list your vehicle." />
+          <div className="card card-pad center muted small">No featured listings yet — be the first to list with MOVENTRA.</div>
         )}
 
-        {/* Featured properties */}
+        {/* 4 · Recently added */}
         <div className="section-head">
-          <h2>Featured homes & spaces</h2>
-          <Link to="/properties" className="btn btn-ghost btn-sm">See all <ArrowRight size={14} /></Link>
+          <h2>Recently added</h2>
+          <div className="row" style={{ gap: 6 }}>
+            <Link to="/transport" className="btn btn-ghost btn-sm">Transport <ArrowRight size={14} /></Link>
+            <Link to="/properties" className="btn btn-ghost btn-sm">Properties <ArrowRight size={14} /></Link>
+          </div>
         </div>
-        {featuredP.length ? (
-          <div className="grid cols-3">{featuredP.map((p) => <PropertyCard key={p.id} p={p} />)}</div>
+        {loading ? (
+          <CardSkeletonGrid count={4} />
         ) : (
-          <Empty title="No featured listings yet" hint="Be the first — post a property." />
+          <div className="grid cols-4">
+            {recent.map(({ kind, item }) =>
+              kind === 'v' ? <VehicleCard key={`rv${item.id}`} v={item} /> : <PropertyCard key={`rp${item.id}`} p={item} />)}
+          </div>
         )}
 
-        {/* Trust */}
-        <div className="section-head"><h2>Why people trust MOBILORA</h2></div>
+        {/* Personalised strip for signed-in users (recommendations entry point) */}
+        {user && (
+          <div className="grid cols-3 mt-4">
+            <Link to="/bookings" className="card card-pad row" style={{ gap: 12, color: 'inherit' }}>
+              <span style={{ width: 38, height: 38, borderRadius: 8, background: 'var(--brand-50)', color: 'var(--brand-700)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}><CalendarClock size={18} /></span>
+              <span className="grow"><span style={{ display: 'block', fontWeight: 700, fontSize: 14 }}>Your bookings</span><span className="tiny muted">Track trips, viewings & payments</span></span>
+            </Link>
+            <Link to="/messages" className="card card-pad row" style={{ gap: 12, color: 'inherit' }}>
+              <span style={{ width: 38, height: 38, borderRadius: 8, background: 'var(--brand-50)', color: 'var(--brand-700)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}><MessageSquare size={18} /></span>
+              <span className="grow"><span style={{ display: 'block', fontWeight: 700, fontSize: 14 }}>Messages</span><span className="tiny muted">Pick up where you left off</span></span>
+            </Link>
+            <Link to="/favorites" className="card card-pad row" style={{ gap: 12, color: 'inherit' }}>
+              <span style={{ width: 38, height: 38, borderRadius: 8, background: 'var(--brand-50)', color: 'var(--brand-700)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}><Heart size={18} /></span>
+              <span className="grow"><span style={{ display: 'block', fontWeight: 700, fontSize: 14 }}>Saved listings</span><span className="tiny muted">Your shortlist across both markets</span></span>
+            </Link>
+          </div>
+        )}
+
+        {/* 5 · Supporting info — trust */}
+        <div className="section-head"><h2>Why people trust MOVENTRA</h2></div>
         <div className="card card-pad">
           <div className="trust-strip">
             <div className="trust-item"><ShieldCheck className="ic" size={22} /><div><strong>Verified providers</strong><div className="small muted">Drivers, vehicles, landlords and agents are checked against real documents before earning a badge.</div></div></div>
@@ -148,28 +172,19 @@ export default function Home() {
           </div>
         </div>
 
-        {/* New listings */}
-        <div className="section-head">
-          <h2>Newest on MOBILORA</h2>
-        </div>
-        <div className="grid cols-3">
-          {newV.slice(0, 1).map((v) => <VehicleCard key={v.id} v={v} />)}
-          {newP.slice(0, 2).map((p) => <PropertyCard key={p.id} p={p} />)}
-        </div>
-
-        {/* CTA for providers */}
-        <div className="card card-pad mt-4" style={{ background: 'linear-gradient(120deg, var(--green-800), var(--green-900))', color: '#fff', border: 'none' }}>
-          <div className="row between wrapx">
+        {/* 6 · Supply-side CTA */}
+        <div className="card mt-4" style={{ background: 'var(--brand-900)', color: '#fff', border: 'none' }}>
+          <div className="card-pad row between wrapx" style={{ padding: 24 }}>
             <div style={{ maxWidth: 560 }}>
-              <h2 style={{ color: '#fff' }}>Own a vehicle or a property?</h2>
-              <p className="small" style={{ color: '#cfe5da', margin: 0 }}>
-                Join thousands of providers earning on MOBILORA. List free, get verified,
-                and reach customers in Chama and beyond.
+              <h2 style={{ color: '#fff', fontFamily: 'var(--font-display)' }}>Own a vehicle or a property?</h2>
+              <p className="small" style={{ color: '#bcd6c9', margin: 0 }}>
+                List free on MOVENTRA, get verified, and reach customers in Chama and beyond.
+                Providers keep what they earn — we charge a small success fee only when a booking completes.
               </p>
             </div>
-            <div className="row">
-              <Link to="/register?as=driver" className="btn btn-amber">List a vehicle</Link>
-              <Link to="/register?as=landlord" className="btn btn-outline" style={{ background: 'transparent', color: '#fff', borderColor: 'rgba(255,255,255,.4)' }}>List a property</Link>
+            <div className="row wrapx">
+              <Link to="/register?as=driver" className="btn btn-accent">List a vehicle</Link>
+              <Link to="/register?as=landlord" className="btn" style={{ background: 'transparent', color: '#fff', border: '1px solid rgba(255,255,255,.35)' }}>List a property</Link>
             </div>
           </div>
         </div>

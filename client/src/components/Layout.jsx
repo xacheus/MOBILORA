@@ -1,21 +1,22 @@
-/* MOBILORA app shell: top navigation, mobile bottom nav, footer. */
+/* MOVENTRA app shell: top navigation, mobile bottom nav, footer. */
 import React, { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, useNavigate } from 'react-router-dom';
 import {
-  Home, Truck, Building2, MessageSquare, Bell, User, LogOut, LayoutDashboard,
-  ShieldCheck, MapPin, Heart, ChevronDown
+  Home, Compass, Truck, Building2, MessageSquare, Bell, User, LogOut, LayoutDashboard,
+  ShieldCheck, MapPin, Heart, ChevronDown, Search
 } from 'lucide-react';
 import { useAuth, useLoc } from '../store.jsx';
 import { api, timeAgo } from '../api.js';
+import { enablePush, disablePush, PUSH_TOKEN_KEY } from '../firebase.js';
 
-function BrandMark() {
+export function BrandMark({ size = 26 }) {
   return (
-    <svg viewBox="0 0 64 64" aria-hidden="true">
-      <rect width="64" height="64" rx="14" fill="#0e5c43" />
+    <svg viewBox="0 0 64 64" width={size} height={size} aria-hidden="true">
+      <rect width="64" height="64" rx="14" fill="#0b3d2e" />
       <path d="M14 40h6l3-10h18l3 10h6" fill="none" stroke="#fff" strokeWidth="3.4" strokeLinecap="round" strokeLinejoin="round" />
-      <circle cx="24" cy="44" r="4.4" fill="#f5b301" />
-      <circle cx="42" cy="44" r="4.4" fill="#f5b301" />
-      <path d="M20 26l12-9 12 9" fill="none" stroke="#f5b301" strokeWidth="3.4" strokeLinecap="round" strokeLinejoin="round" />
+      <circle cx="24" cy="44" r="4.4" fill="#d99a06" />
+      <circle cx="42" cy="44" r="4.4" fill="#d99a06" />
+      <path d="M20 26l12-9 12 9" fill="none" stroke="#d99a06" strokeWidth="3.4" strokeLinecap="round" strokeLinejoin="round" />
       <path d="M25 26v6h14v-6" fill="none" stroke="#fff" strokeWidth="3" strokeLinejoin="round" />
     </svg>
   );
@@ -24,9 +25,29 @@ function BrandMark() {
 function NotificationsBell() {
   const [open, setOpen] = useState(false);
   const [data, setData] = useState({ notifications: [], unread: 0 });
+  const [pushOn, setPushOn] = useState(() => !!localStorage.getItem(PUSH_TOKEN_KEY));
+  const [pushReason, setPushReason] = useState('');
+  const [pushBusy, setPushBusy] = useState(false);
   const ref = useRef(null);
   const load = () => api.get('/api/notifications').then(setData).catch(() => {});
   useEffect(() => { load(); const t = setInterval(load, 30000); return () => clearInterval(t); }, []);
+  useEffect(() => {
+    // Foreground FCM message arrived → refresh the bell immediately.
+    const onPush = () => load();
+    window.addEventListener('mobilora:push', onPush);
+    return () => window.removeEventListener('mobilora:push', onPush);
+  }, []);
+  const doEnablePush = async () => {
+    setPushBusy(true); setPushReason('');
+    const r = await enablePush();
+    setPushBusy(false);
+    if (r.ok) { localStorage.setItem(PUSH_TOKEN_KEY, r.token); setPushOn(true); }
+    else setPushReason(r.reason);
+  };
+  const doDisablePush = async () => {
+    await disablePush();
+    setPushOn(false);
+  };
   useEffect(() => {
     const onClick = (e) => { if (ref.current && !ref.current.contains(e.target)) setOpen(false); };
     document.addEventListener('mousedown', onClick);
@@ -52,6 +73,19 @@ function NotificationsBell() {
                 Mark all read
               </button>
             )}
+          </div>
+          <div style={{ padding: '10px 14px', borderTop: '1px solid var(--line-soft)' }}>
+            {pushOn ? (
+              <div className="row between">
+                <span className="small muted">Push notifications are on for this device</span>
+                <button className="btn btn-ghost btn-sm" onClick={doDisablePush}>Turn off</button>
+              </div>
+            ) : (
+              <button className="btn btn-outline btn-sm btn-block" disabled={pushBusy} onClick={doEnablePush}>
+                {pushBusy ? 'Enabling…' : 'Enable push notifications on this device'}
+              </button>
+            )}
+            {pushReason && <div className="tiny muted mt-1">{pushReason}</div>}
           </div>
           {data.notifications.length === 0 && <div className="empty" style={{ padding: 26 }}>You're all caught up.</div>}
           {data.notifications.slice(0, 20).map((n) => (
@@ -95,7 +129,7 @@ function UserMenu() {
           </div>
           <hr />
           <Link to="/bookings" onClick={() => setOpen(false)}><Truck size={15} /> My bookings</Link>
-          <Link to="/favorites" onClick={() => setOpen(false)}><Heart size={15} /> Favourites</Link>
+          <Link to="/favorites" onClick={() => setOpen(false)}><Heart size={15} /> Saved listings</Link>
           <Link to="/messages" onClick={() => setOpen(false)}><MessageSquare size={15} /> Messages</Link>
           <Link to="/profile" onClick={() => setOpen(false)}><User size={15} /> Profile & account types</Link>
           <Link to="/dashboard" onClick={() => setOpen(false)}><LayoutDashboard size={15} /> Provider dashboard</Link>
@@ -119,11 +153,12 @@ export function TopNav() {
   return (
     <header className="topnav">
       <div className="wrap topnav-inner">
-        <Link to="/" className="brand"><BrandMark /> MOBILORA</Link>
+        <Link to="/" className="brand" aria-label="MOVENTRA home"><BrandMark /> <span>MOVENTRA</span></Link>
         <nav className="topnav-links" aria-label="Main">
+          <NavLink to="/explore" className={({ isActive }) => (isActive ? 'active' : '')}>Explore</NavLink>
           <NavLink to="/transport" className={({ isActive }) => (isActive ? 'active' : '')}>Transport</NavLink>
           <NavLink to="/properties" className={({ isActive }) => (isActive ? 'active' : '')}>Properties</NavLink>
-          <NavLink to="/bookings" className={({ isActive }) => (isActive ? 'active' : '')}>Bookings</NavLink>
+          {user && <NavLink to="/bookings" className={({ isActive }) => (isActive ? 'active' : '')}>Bookings</NavLink>}
         </nav>
         <div className="topnav-right">
           <div className="loc-picker" title="Search location">
@@ -142,7 +177,7 @@ export function TopNav() {
             </>
           ) : (
             <>
-              <Link to="/login" className="btn btn-outline btn-sm">Sign in</Link>
+              <Link to="/login" className="btn btn-ghost btn-sm">Sign in</Link>
               <Link to="/register" className="btn btn-primary btn-sm">Join free</Link>
             </>
           )}
@@ -155,20 +190,25 @@ export function TopNav() {
 export function BottomNav() {
   const { user } = useAuth();
   const item = ({ isActive }) => ({ className: isActive ? 'active' : '' });
+  if (!user) {
+    return (
+      <nav className="bottomnav" aria-label="Mobile">
+        <div className="bottomnav-inner">
+          <NavLink to="/" {...item} end><Home size={20} /> Home</NavLink>
+          <NavLink to="/explore" {...item}><Compass size={20} /> Explore</NavLink>
+          <NavLink to="/login" {...item}><User size={20} /> Sign in</NavLink>
+        </div>
+      </nav>
+    );
+  }
   return (
     <nav className="bottomnav" aria-label="Mobile">
       <div className="bottomnav-inner">
-        <NavLink to="/" {...item}><Home size={19} /> Home</NavLink>
-        <NavLink to="/transport" {...item}><Truck size={19} /> Transport</NavLink>
-        <NavLink to="/properties" {...item}><Building2 size={19} /> Properties</NavLink>
-        {user ? (
-          <>
-            <NavLink to="/messages" {...item}><MessageSquare size={19} /> Messages</NavLink>
-            <NavLink to="/profile" {...item}><User size={19} /> Account</NavLink>
-          </>
-        ) : (
-          <NavLink to="/login" {...item}><User size={19} /> Sign in</NavLink>
-        )}
+        <NavLink to="/" {...item} end><Home size={20} /> Home</NavLink>
+        <NavLink to="/explore" {...item}><Compass size={20} /> Explore</NavLink>
+        <NavLink to="/favorites" {...item}><Heart size={20} /> Saved</NavLink>
+        <NavLink to="/bookings" {...item}><Truck size={20} /> Activity</NavLink>
+        <NavLink to="/profile" {...item}><User size={20} /> Account</NavLink>
       </div>
     </nav>
   );
@@ -179,20 +219,21 @@ export function Footer() {
     <footer className="footer">
       <div className="wrap cols">
         <div>
-          <div className="brand" style={{ color: '#fff', marginBottom: 10 }}><BrandMark /> MOBILORA</div>
+          <div className="brand" style={{ color: '#fff', marginBottom: 10 }}><BrandMark size={24} /> <span>MOVENTRA</span></div>
           <p className="small" style={{ maxWidth: 320 }}>
-            The trusted marketplace for transport and rentals in Zambia. Launched in Chama District,
-            growing to Chipata, Lusaka, Kabwe and beyond.
+            The trusted marketplace for transport, deliveries and property in Zambia.
+            Launched in Chama District, growing to Chipata, Lusaka, Kabwe and beyond.
           </p>
-          <p className="tiny" style={{ opacity: 0.7 }}>© {new Date().getFullYear()} MOBILORA. All rights reserved.</p>
+          <p className="tiny" style={{ opacity: 0.7 }}>© {new Date().getFullYear()} MOVENTRA. All rights reserved.</p>
         </div>
         <div>
           <h4>Marketplace</h4>
           <ul>
             <li><Link to="/transport">Book transport</Link></li>
-            <li><Link to="/transport?category=goods">Goods & deliveries</Link></li>
-            <li><Link to="/properties">Rent a home</Link></li>
-            <li><Link to="/properties?category=shop">Shops & offices</Link></li>
+            <li><Link to="/transport?category=goods">Deliveries & goods</Link></li>
+            <li><Link to="/properties">Rent a property</Link></li>
+            <li><Link to="/properties?category=land">Land for sale & lease</Link></li>
+            <li><Link to="/properties?category=shop">Commercial spaces</Link></li>
           </ul>
         </div>
         <div>
@@ -209,7 +250,7 @@ export function Footer() {
             <li><span>Verified drivers & landlords</span></li>
             <li><span>Secure document handling</span></li>
             <li><span>Booking audit trail</span></li>
-            <li><span>Fraud reporting</span></li>
+            <li><Link to="/profile">Report a concern</Link></li>
           </ul>
         </div>
       </div>

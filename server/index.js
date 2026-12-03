@@ -1,5 +1,5 @@
 /**
- * MOBILORA — Smart Transport & Property Marketplace
+ * MOVENTRA — Smart Transport & Property Marketplace
  * Server entry point: Express API + static client (PWA) + uploads.
  */
 import express from 'express';
@@ -94,7 +94,7 @@ app.use('/uploads', express.static(UPLOAD_ROOT, {
 app.use('/uploads/documents', (_req, res) => res.status(403).json({ error: 'Private document.' }));
 
 /* Health & meta */
-app.get('/api/health', (_req, res) => res.json({ ok: true, service: 'mobilora', time: new Date().toISOString() }));
+app.get('/api/health', (_req, res) => res.json({ ok: true, service: 'moventra', time: new Date().toISOString() }));
 
 /* ---- Client (built PWA) ---- */
 if (fs.existsSync(DIST)) {
@@ -112,7 +112,7 @@ if (fs.existsSync(DIST)) {
   });
 } else {
   app.get('*', (_req, res) =>
-    res.status(503).send('MOBILORA client is not built yet. Run: npm run build'));
+    res.status(503).send('MOVENTRA client is not built yet. Run: npm run build'));
 }
 
 /* Error handler */

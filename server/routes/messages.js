@@ -1,4 +1,4 @@
-/** MOBILORA — in-app messaging & notifications. */
+/** MOVENTRA — in-app messaging & notifications. */
 import { Router } from 'express';
 import { db } from '../db.js';
 import { requireAuth } from '../middleware/auth.js';
@@ -105,6 +105,22 @@ notifRouter.post('/:id/read', requireAuth, (req, res) => {
 notifRouter.post('/read-all', requireAuth, (req, res) => {
   db.prepare("UPDATE notifications SET read_at = datetime('now') WHERE user_id = ? AND read_at IS NULL")
     .run(req.user.id);
+  res.json({ ok: true });
+});
+
+/* ---- FCM web-push tokens ---- */
+notifRouter.post('/push-token', requireAuth, (req, res) => {
+  const token = String(req.body?.token || '').trim();
+  if (token.length < 20) return res.status(400).json({ error: 'Invalid push token.' });
+  db.prepare(`INSERT INTO push_tokens (user_id, token) VALUES (?, ?)
+              ON CONFLICT(token) DO UPDATE SET user_id = excluded.user_id`)
+    .run(req.user.id, token);
+  res.json({ ok: true });
+});
+
+notifRouter.delete('/push-token', requireAuth, (req, res) => {
+  const token = String(req.body?.token || '').trim();
+  db.prepare('DELETE FROM push_tokens WHERE user_id = ? AND token = ?').run(req.user.id, token);
   res.json({ ok: true });
 });
 
