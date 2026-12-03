@@ -24,6 +24,10 @@ import dashboardRoutes from './routes/dashboard.js';
 import adminRoutes from './routes/admin.js';
 import complaintRoutes from './routes/complaints.js';
 import documentRoutes from './routes/documents.js';
+import financeRoutes from './routes/finance.js';
+import assignmentRoutes from './routes/assignments.js';
+import verificationRoutes from './routes/verification.js';
+import phoneRoutes from './routes/phone.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DIST = path.join(__dirname, '..', 'client', 'dist');
@@ -82,6 +86,10 @@ app.use('/api/dashboard', dashboardRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/complaints', complaintRoutes);
 app.use('/api/documents', documentRoutes);
+app.use('/api/finance', financeRoutes);
+app.use('/api/assignments', assignmentRoutes);
+app.use('/api/verification', verificationRoutes);
+app.use('/api/phone', phoneRoutes);
 
 /* Public uploads (listing photos) */
 app.use('/uploads', express.static(UPLOAD_ROOT, {

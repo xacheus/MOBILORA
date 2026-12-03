@@ -67,6 +67,62 @@ export function requireAdmin(req, res, next) {
   next();
 }
 
+/* ------------------------------------------------------------------ */
+/* Granular admin roles (2026-12 upgrade)                             */
+/* users.admin_role: owner | operations | finance | support | viewer. */
+/* Legacy admins (is_admin, role NULL) keep full owner rights.        */
+/* ------------------------------------------------------------------ */
+export const ADMIN_ROLES = ['owner', 'operations', 'finance', 'support', 'viewer'];
+
+export const ADMIN_PERMISSIONS = {
+  owner: ['*'],
+  operations: [
+    'users.read', 'users.suspend', 'verification.read', 'verification.review',
+    'listings.read', 'listings.review', 'bookings.read', 'assignments.read', 'assignments.manage',
+    'complaints.read', 'complaints.manage', 'reviews.moderate', 'audit.read', 'analytics.read',
+    'settings.read',
+  ],
+  finance: [
+    'dashboard.read', 'users.read', 'bookings.read', 'payments.read', 'payments.manage',
+    'finance.read', 'finance.manage', 'payouts.read', 'payouts.manage',
+    'settings.read', 'analytics.read', 'audit.read',
+  ],
+  support: [
+    'users.read', 'bookings.read', 'complaints.read', 'complaints.manage',
+    'assignments.read', 'dashboard.read',
+  ],
+  viewer: [
+    'dashboard.read', 'users.read', 'bookings.read', 'payments.read', 'finance.read',
+    'verification.read', 'listings.read', 'assignments.read', 'complaints.read',
+    'settings.read', 'analytics.read', 'payouts.read',
+  ],
+};
+
+/** Effective permissions for a user row (admins only). */
+export function permissionsFor(user) {
+  if (!user?.is_admin) return [];
+  const role = user.admin_role && ADMIN_PERMISSIONS[user.admin_role] ? user.admin_role : 'owner';
+  return ADMIN_PERMISSIONS[role];
+}
+
+export function hasPermission(user, perm) {
+  const perms = permissionsFor(user);
+  return perms.includes('*') || perms.includes(perm);
+}
+
+/** Guard a route by fine-grained permission (use inside the admin router,
+ *  which already enforces requireAdmin — this refines it per area). */
+export function requirePermission(perm) {
+  return (req, res, next) => {
+    if (!req.user) return res.status(401).json({ error: 'Please sign in to continue.' });
+    if (!req.user.is_admin) return res.status(403).json({ error: 'Administrator access required.' });
+    if (!hasPermission(req.user, perm)) {
+      return res.status(403).json({ error: `Your admin role (${req.user.admin_role || 'owner'}) cannot perform this action. Requires "${perm}".` });
+    }
+    next();
+  };
+}
+
 /** Require a provider profile of one of the given kinds (any verification
  *  state). Unverified providers may still submit listings — those go through
  *  admin review first — but only *verified* profiles earn the trust badge. */
