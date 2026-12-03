@@ -8,5 +8,6 @@ server/uploads/listings/*
 !server/uploads/listings/.gitkeep
 *.log
 .env
-.DS_Storeserver/data/*.db-wal
+.DS_Store
+server/data/*.db-wal
 server/data/*.db-shm
