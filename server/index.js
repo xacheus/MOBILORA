@@ -1,0 +1,124 @@
+/**
+ * MOBILORA — Smart Transport & Property Marketplace
+ * Server entry point: Express API + static client (PWA) + uploads.
+ */
+import express from 'express';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { db, allSettings } from './db.js';
+import { attachUser } from './middleware/auth.js';
+import { UPLOAD_ROOT } from './middleware/upload.js';
+
+import authRoutes from './routes/auth.js';
+import publicRoutes from './routes/public.js';
+import vehicleRoutes from './routes/vehicles.js';
+import propertyRoutes from './routes/properties.js';
+import bookingRoutes from './routes/bookings.js';
+import rentalRoutes from './routes/rentals.js';
+import messageRoutes, { notifRouter } from './routes/messages.js';
+import reviewRoutes from './routes/reviews.js';
+import favoriteRoutes from './routes/favorites.js';
+import paymentRoutes from './routes/payments.js';
+import dashboardRoutes from './routes/dashboard.js';
+import adminRoutes from './routes/admin.js';
+import complaintRoutes from './routes/complaints.js';
+import documentRoutes from './routes/documents.js';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const DIST = path.join(__dirname, '..', 'client', 'dist');
+
+const app = express();
+const PORT = Number(process.env.PORT || 3000);
+
+app.disable('x-powered-by');
+app.use(express.json({ limit: '2mb' }));
+app.use(cookieFallback());
+app.use(attachUser);
+
+/* Basic security headers (good enough for same-origin PWA in sandbox; harden at edge in prod) */
+app.use((_req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  next();
+});
+
+/* ---- API ---- */
+app.use('/api/auth', authRoutes);
+app.use('/api', publicRoutes);
+app.use('/api/public', publicRoutes);
+app.use('/api/vehicles', vehicleRoutes);
+app.use('/api/properties', propertyRoutes);
+app.use('/api/bookings', bookingRoutes);
+app.use('/api/rentals', rentalRoutes);
+app.use('/api/messages', messageRoutes);
+app.use('/api/notifications', notifRouter);
+app.use('/api/reviews', reviewRoutes);
+app.use('/api/favorites', favoriteRoutes);
+app.use('/api/payments', paymentRoutes);
+app.use('/api/dashboard', dashboardRoutes);
+app.use('/api/admin', adminRoutes);
+app.use('/api/complaints', complaintRoutes);
+app.use('/api/documents', documentRoutes);
+
+/* Public uploads (listing photos) */
+app.use('/uploads', express.static(UPLOAD_ROOT, {
+  maxAge: '7d',
+  setHeaders(res, filePath) {
+    if (filePath.includes(`${path.sep}documents${path.sep}`)) res.setHeader('Cache-Control', 'no-store');
+  }
+}));
+// Documents must NEVER be served from the public /uploads mount:
+app.use('/uploads/documents', (_req, res) => res.status(403).json({ error: 'Private document.' }));
+
+/* Health & meta */
+app.get('/api/health', (_req, res) => res.json({ ok: true, service: 'mobilora', time: new Date().toISOString() }));
+
+/* ---- Client (built PWA) ---- */
+if (fs.existsSync(DIST)) {
+  app.use(express.static(DIST, {
+    index: false,
+    setHeaders(res, filePath) {
+      if (filePath.endsWith('index.html') || filePath.includes('sw.js') || filePath.includes('manifest'))
+        res.setHeader('Cache-Control', 'no-cache');
+      else res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+    }
+  }));
+  app.get('*', (req, res, next) => {
+    if (req.path.startsWith('/api/') || req.path.startsWith('/uploads/')) return next();
+    res.sendFile(path.join(DIST, 'index.html'));
+  });
+} else {
+  app.get('*', (_req, res) =>
+    res.status(503).send('MOBILORA client is not built yet. Run: npm run build'));
+}
+
+/* Error handler */
+app.use((err, _req, res, _next) => {
+  console.error('[mobilora]', err.message);
+  const status = err.status || (err.code === 'LIMIT_FILE_SIZE' ? 413 : 500);
+  res.status(status).json({ error: err.message || 'Server error.' });
+});
+
+/* Minimal cookie parser (no extra dependency): supports our single httpOnly cookie. */
+function cookieFallback() {
+  return (req, _res, next) => {
+    req.cookies = {};
+    const header = req.headers.cookie;
+    if (header) {
+      for (const part of header.split(';')) {
+        const idx = part.indexOf('=');
+        if (idx > -1) req.cookies[part.slice(0, idx).trim()] = decodeURIComponent(part.slice(idx + 1).trim());
+      }
+    }
+    next();
+  };
+}
+
+app.listen(PORT, '0.0.0.0', () => {
+  const s = allSettings();
+  console.log(`\n  🚚 🏠  ${s.platform_name} — Smart Transport & Property Marketplace`);
+  console.log(`  Launch market: ${s.launch_location}`);
+  console.log(`  API ready on http://0.0.0.0:${PORT}`);
+  console.log(`  Client dist ${fs.existsSync(DIST) ? 'served ✅' : 'MISSING — run npm run build ⚠️'}\n`);
+});

@@ -1,0 +1,12 @@
+node_modules/
+client/dist/
+server/data/*.db
+server/data/*.db-journal
+server/uploads/documents/*
+!server/uploads/documents/.gitkeep
+server/uploads/listings/*
+!server/uploads/listings/.gitkeep
+*.log
+.env
+.DS_Storeserver/data/*.db-wal
+server/data/*.db-shm
