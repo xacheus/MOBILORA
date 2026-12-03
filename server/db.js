@@ -1,0 +1,397 @@
+/**
+ * MOBILORA — database layer (SQLite via Node's built-in node:sqlite).
+ * Zero native dependencies; the file lives in server/data/mobilora.db
+ */
+import { DatabaseSync } from 'node:sqlite';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const DATA_DIR = path.join(__dirname, 'data');
+fs.mkdirSync(DATA_DIR, { recursive: true });
+
+export const DB_PATH = process.env.MOBILORA_DB || path.join(DATA_DIR, 'mobilora.db');
+
+export const db = new DatabaseSync(DB_PATH);
+
+db.exec('PRAGMA journal_mode = WAL;');
+db.exec('PRAGMA foreign_keys = ON;');
+
+/* ------------------------------------------------------------------ */
+/* Schema                                                              */
+/* ------------------------------------------------------------------ */
+db.exec(`
+CREATE TABLE IF NOT EXISTS users (
+  id            INTEGER PRIMARY KEY AUTOINCREMENT,
+  name          TEXT NOT NULL,
+  email         TEXT NOT NULL UNIQUE,
+  phone         TEXT,
+  password_hash TEXT NOT NULL,
+  avatar        TEXT,
+  home_location INTEGER REFERENCES locations(id),
+  is_admin      INTEGER NOT NULL DEFAULT 0,
+  suspended     INTEGER NOT NULL DEFAULT 0,
+  suspend_reason TEXT,
+  created_at    TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+/* Providers attach extra roles to one account: driver, vehicle_owner,
+   landlord, property_agent. Verification is tracked per profile. */
+CREATE TABLE IF NOT EXISTS provider_profiles (
+  id            INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id       INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  kind          TEXT NOT NULL CHECK (kind IN ('driver','vehicle_owner','landlord','property_agent')),
+  business_name TEXT,
+  about         TEXT,
+  service_areas TEXT,               -- comma separated location names
+  id_number     TEXT,               -- NRC
+  status        TEXT NOT NULL DEFAULT 'unverified'
+                CHECK (status IN ('unverified','pending','verified','rejected')),
+  documents     TEXT NOT NULL DEFAULT '[]',  -- JSON: [{name, path, uploadedAt}]
+  review_note   TEXT,
+  created_at    TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at    TEXT NOT NULL DEFAULT (datetime('now')),
+  UNIQUE (user_id, kind)
+);
+
+CREATE TABLE IF NOT EXISTS locations (
+  id        INTEGER PRIMARY KEY AUTOINCREMENT,
+  name      TEXT NOT NULL,
+  district  TEXT,
+  province  TEXT,
+  country   TEXT NOT NULL DEFAULT 'Zambia',
+  is_launch INTEGER NOT NULL DEFAULT 0,
+  active    INTEGER NOT NULL DEFAULT 1
+);
+
+/* ---- Transport marketplace ---- */
+CREATE TABLE IF NOT EXISTS vehicles (
+  id            INTEGER PRIMARY KEY AUTOINCREMENT,
+  owner_id      INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  provider_id   INTEGER REFERENCES provider_profiles(id) ON DELETE SET NULL,
+  title         TEXT NOT NULL,
+  category      TEXT NOT NULL,
+  make          TEXT,
+  model         TEXT,
+  year          INTEGER,
+  plate         TEXT,
+  seats         INTEGER,
+  load_capacity TEXT,               -- e.g. "2 tonnes"
+  description   TEXT,
+  location_id   INTEGER REFERENCES locations(id),
+  price         REAL NOT NULL,      -- base price (trip / day) in ZMW
+  price_unit    TEXT NOT NULL DEFAULT 'trip' CHECK (price_unit IN ('trip','day','km','hour')),
+  photos        TEXT NOT NULL DEFAULT '[]',
+  status        TEXT NOT NULL DEFAULT 'pending_review'
+                CHECK (status IN ('pending_review','active','rejected','paused','suspended')),
+  admin_note    TEXT,
+  verified      INTEGER NOT NULL DEFAULT 0,
+  featured_until TEXT,
+  created_at    TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at    TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_vehicles_loc   ON vehicles(location_id);
+CREATE INDEX IF NOT EXISTS idx_vehicles_cat   ON vehicles(category);
+CREATE INDEX IF NOT EXISTS idx_vehicles_owner ON vehicles(owner_id);
+CREATE INDEX IF NOT EXISTS idx_vehicles_st    ON vehicles(status);
+
+CREATE TABLE IF NOT EXISTS bookings (
+  id            INTEGER PRIMARY KEY AUTOINCREMENT,
+  ref           TEXT NOT NULL UNIQUE,          -- e.g. MOB-K3D8QZ2
+  customer_id   INTEGER NOT NULL REFERENCES users(id),
+  vehicle_id    INTEGER NOT NULL REFERENCES vehicles(id),
+  provider_id   INTEGER NOT NULL REFERENCES users(id),  -- vehicle owner
+  pickup        TEXT NOT NULL,
+  destination   TEXT NOT NULL,
+  trip_date     TEXT NOT NULL,
+  trip_time     TEXT,
+  passengers    INTEGER NOT NULL DEFAULT 1,
+  cargo_notes   TEXT,
+  notes         TEXT,
+  status        TEXT NOT NULL DEFAULT 'pending'
+                CHECK (status IN ('pending','accepted','rejected','cancelled',
+                                  'in_progress','completed','no_show')),
+  price         REAL NOT NULL,                 -- quoted total (ZMW)
+  deposit       REAL NOT NULL DEFAULT 0,
+  commission    REAL NOT NULL DEFAULT 0,
+  payment_status TEXT NOT NULL DEFAULT 'unpaid'
+                CHECK (payment_status IN ('unpaid','deposit_paid','paid','refunded')),
+  created_at    TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at    TEXT NOT NULL DEFAULT (datetime('now')),
+  completed_at  TEXT,
+  cancelled_by  INTEGER REFERENCES users(id),
+  cancel_reason TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_bookings_customer ON bookings(customer_id);
+CREATE INDEX IF NOT EXISTS idx_bookings_provider ON bookings(provider_id);
+CREATE INDEX IF NOT EXISTS idx_bookings_vehicle  ON bookings(vehicle_id);
+CREATE INDEX IF NOT EXISTS idx_bookings_status   ON bookings(status);
+
+CREATE TABLE IF NOT EXISTS booking_events (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  booking_id  INTEGER NOT NULL REFERENCES bookings(id) ON DELETE CASCADE,
+  actor_id    INTEGER REFERENCES users(id),
+  from_status TEXT,
+  to_status   TEXT NOT NULL,
+  note        TEXT,
+  created_at  TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+/* ---- Property marketplace ---- */
+CREATE TABLE IF NOT EXISTS properties (
+  id            INTEGER PRIMARY KEY AUTOINCREMENT,
+  owner_id      INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  provider_id   INTEGER REFERENCES provider_profiles(id) ON DELETE SET NULL,
+  title         TEXT NOT NULL,
+  category      TEXT NOT NULL,
+  description   TEXT,
+  rent          REAL NOT NULL,        -- monthly rent ZMW
+  deposit       REAL NOT NULL DEFAULT 0,
+  location_id   INTEGER REFERENCES locations(id),
+  town          TEXT,
+  address       TEXT,
+  bedrooms      INTEGER NOT NULL DEFAULT 0,
+  bathrooms     INTEGER,
+  facilities    TEXT NOT NULL DEFAULT '[]',  -- JSON array of strings
+  photos        TEXT NOT NULL DEFAULT '[]',
+  status        TEXT NOT NULL DEFAULT 'pending_review'
+                CHECK (status IN ('pending_review','active','rejected','rented','paused','suspended')),
+  admin_note    TEXT,
+  available_from TEXT,
+  contact_visible INTEGER NOT NULL DEFAULT 1,
+  verified      INTEGER NOT NULL DEFAULT 0,
+  featured_until TEXT,
+  views         INTEGER NOT NULL DEFAULT 0,
+  created_at    TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at    TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_props_loc  ON properties(location_id);
+CREATE INDEX IF NOT EXISTS idx_props_cat  ON properties(category);
+CREATE INDEX IF NOT EXISTS idx_props_rent ON properties(rent);
+CREATE INDEX IF NOT EXISTS idx_props_own  ON properties(owner_id);
+CREATE INDEX IF NOT EXISTS idx_props_st   ON properties(status);
+
+CREATE TABLE IF NOT EXISTS rental_applications (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  property_id INTEGER NOT NULL REFERENCES properties(id) ON DELETE CASCADE,
+  applicant_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  message     TEXT,
+  employment  TEXT,
+  monthly_income REAL,
+  household   INTEGER,
+  status      TEXT NOT NULL DEFAULT 'submitted'
+              CHECK (status IN ('submitted','under_review','approved','rejected','withdrawn')),
+  landlord_note TEXT,
+  created_at  TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at  TEXT NOT NULL DEFAULT (datetime('now')),
+  UNIQUE (property_id, applicant_id)
+);
+
+CREATE TABLE IF NOT EXISTS viewing_requests (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  property_id INTEGER NOT NULL REFERENCES properties(id) ON DELETE CASCADE,
+  requester_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  preferred_date TEXT NOT NULL,
+  preferred_time TEXT,
+  message     TEXT,
+  status      TEXT NOT NULL DEFAULT 'pending'
+              CHECK (status IN ('pending','confirmed','declined','completed','cancelled')),
+  owner_note  TEXT,
+  created_at  TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at  TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS favorites (
+  user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  kind        TEXT NOT NULL CHECK (kind IN ('vehicle','property')),
+  item_id     INTEGER NOT NULL,
+  created_at  TEXT NOT NULL DEFAULT (datetime('now')),
+  PRIMARY KEY (user_id, kind, item_id)
+);
+
+/* ---- Communication ---- */
+CREATE TABLE IF NOT EXISTS conversations (
+  id             INTEGER PRIMARY KEY AUTOINCREMENT,
+  subject_type   TEXT NOT NULL DEFAULT 'general'
+                 CHECK (subject_type IN ('general','booking','property','application')),
+  subject_id     INTEGER,
+  participant_a  INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  participant_b  INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at     TEXT NOT NULL DEFAULT (datetime('now')),
+  UNIQUE (participant_a, participant_b, subject_type, subject_id)
+);
+
+CREATE TABLE IF NOT EXISTS messages (
+  id              INTEGER PRIMARY KEY AUTOINCREMENT,
+  conversation_id INTEGER NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+  sender_id       INTEGER NOT NULL REFERENCES users(id),
+  body            TEXT NOT NULL,
+  read_at         TEXT,
+  created_at      TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_messages_conv ON messages(conversation_id);
+
+CREATE TABLE IF NOT EXISTS notifications (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  type       TEXT NOT NULL,
+  title      TEXT NOT NULL,
+  body       TEXT,
+  link       TEXT,
+  read_at    TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_notif_user ON notifications(user_id, read_at);
+
+/* ---- Trust: reviews, reports ---- */
+CREATE TABLE IF NOT EXISTS reviews (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  booking_id  INTEGER NOT NULL UNIQUE REFERENCES bookings(id) ON DELETE CASCADE,
+  reviewer_id INTEGER NOT NULL REFERENCES users(id),
+  reviewee_id INTEGER NOT NULL REFERENCES users(id),
+  vehicle_id  INTEGER REFERENCES vehicles(id),
+  rating      INTEGER NOT NULL CHECK (rating BETWEEN 1 AND 5),
+  comment     TEXT,
+  status      TEXT NOT NULL DEFAULT 'published'
+              CHECK (status IN ('published','hidden')),
+  created_at  TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS complaints (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  reporter_id INTEGER NOT NULL REFERENCES users(id),
+  target_type TEXT NOT NULL CHECK (target_type IN ('user','vehicle','property','booking','review')),
+  target_id   INTEGER,
+  reason      TEXT NOT NULL,
+  details     TEXT,
+  status      TEXT NOT NULL DEFAULT 'open'
+              CHECK (status IN ('open','in_review','resolved','dismissed')),
+  resolution  TEXT,
+  created_at  TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at  TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+/* ---- Money ---- */
+/* A payment is only ever marked 'confirmed' after provider confirmation
+   (webhook in production, or an explicit admin simulation in sandbox). */
+CREATE TABLE IF NOT EXISTS payments (
+  id            INTEGER PRIMARY KEY AUTOINCREMENT,
+  ref           TEXT NOT NULL UNIQUE,
+  payer_id      INTEGER NOT NULL REFERENCES users(id),
+  payee_id      INTEGER REFERENCES users(id),
+  purpose       TEXT NOT NULL CHECK (purpose IN ('booking_deposit','booking_full','service_fee',
+                                                 'subscription','featured','promoted','application_fee','other')),
+  related_type  TEXT,
+  related_id    INTEGER,
+  method        TEXT NOT NULL CHECK (method IN ('airtel_momo','mtn_momo','bank_transfer','card','cash')),
+  amount        REAL NOT NULL,
+  currency      TEXT NOT NULL DEFAULT 'ZMW',
+  status        TEXT NOT NULL DEFAULT 'awaiting_provider_confirmation'
+                CHECK (status IN ('awaiting_provider_confirmation','confirmed','failed','refunded')),
+  provider_ref  TEXT,
+  phone         TEXT,
+  note          TEXT,
+  created_at    TEXT NOT NULL DEFAULT (datetime('now')),
+  confirmed_at  TEXT,
+  confirmed_by  TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_payments_payer ON payments(payer_id);
+CREATE INDEX IF NOT EXISTS idx_payments_stat  ON payments(status);
+
+CREATE TABLE IF NOT EXISTS subscriptions (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  plan       TEXT NOT NULL CHECK (plan IN ('driver_pro','company_pro','landlord_pro','agent_pro')),
+  status     TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active','cancelled','expired')),
+  payment_id INTEGER REFERENCES payments(id),
+  started_at TEXT NOT NULL DEFAULT (datetime('now')),
+  expires_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS settings (
+  key   TEXT PRIMARY KEY,
+  value TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS audit_logs (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  actor_id    INTEGER REFERENCES users(id),
+  action      TEXT NOT NULL,
+  entity_type TEXT,
+  entity_id   INTEGER,
+  details     TEXT,
+  created_at  TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_audit ON audit_logs(created_at);
+`);
+
+/* ------------------------------------------------------------------ */
+/* Helpers                                                             */
+/* ------------------------------------------------------------------ */
+export function getSetting(key, fallback = null) {
+  const row = db.prepare('SELECT value FROM settings WHERE key = ?').get(key);
+  if (!row) return fallback;
+  try { return JSON.parse(row.value); } catch { return row.value; }
+}
+
+export function setSetting(key, value) {
+  db.prepare(`INSERT INTO settings (key, value) VALUES (?, ?)
+              ON CONFLICT(key) DO UPDATE SET value = excluded.value`)
+    .run(key, JSON.stringify(value));
+}
+
+export function allSettings() {
+  const rows = db.prepare('SELECT key, value FROM settings').all();
+  const out = {};
+  for (const r of rows) { try { out[r.key] = JSON.parse(r.value); } catch { out[r.key] = r.value; } }
+  return out;
+}
+
+export function ref(prefix = 'MOB') {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // unambiguous
+  let s = '';
+  for (let i = 0; i < 7; i++) s += chars[Math.floor(Math.random() * chars.length)];
+  return `${prefix}-${s}`;
+}
+
+export function logAudit(actorId, action, entityType = null, entityId = null, details = null) {
+  db.prepare(`INSERT INTO audit_logs (actor_id, action, entity_type, entity_id, details)
+              VALUES (?, ?, ?, ?, ?)`)
+    .run(actorId, action, entityType, entityId, details ? JSON.stringify(details) : null);
+}
+
+export const DEFAULT_SETTINGS = {
+  platform_name: 'MOBILORA',
+  launch_location: 'Chama District, Zambia',
+  commission_percent: 10,             // on completed transport bookings
+  deposit_percent: 30,                // suggested deposit share
+  cancellation_free_hours: 24,        // free cancellation window
+  late_cancel_fee_percent: 10,        // fee charged on late cancellations
+  featured_price: 250,                // ZMW / week featured listing
+  promoted_price: 150,                // ZMW / week promoted listing
+  subscriptions: {
+    driver_pro: { price: 99,  label: 'Driver Pro',        perks: 'Unlimited vehicles, priority search placement' },
+    company_pro: { price: 249, label: 'Transport Company', perks: 'Fleet management, corporate contracts access' },
+    landlord_pro: { price: 79, label: 'Landlord Pro',      perks: 'Unlimited listings, performance analytics' },
+    agent_pro: { price: 149,  label: 'Agent Pro',          perks: 'Manage many owners, featured credits' }
+  },
+  payment_methods: {
+    airtel_momo:    { enabled: true,  credentials_approved: false, label: 'Airtel Money' },
+    mtn_momo:       { enabled: true,  credentials_approved: false, label: 'MTN MoMo' },
+    bank_transfer:  { enabled: true,  credentials_approved: true,  label: 'Bank Transfer (Zanaco/FNB/Absa)' },
+    card:           { enabled: false, credentials_approved: false, label: 'Card (PayCamp/DPO)' },
+    cash:           { enabled: true,  credentials_approved: true,  label: 'Cash (pay on completion)' }
+  },
+  auto_approve_listings: false,       // when false, admin reviews new listings
+  allow_rental_application_fee: false,// only where legally permitted
+  application_fee_amount: 50,
+  maintenance_mode: false,
+  allow_registration: true
+};
+
+// Ensure defaults exist without overwriting admin changes
+for (const [k, v] of Object.entries(DEFAULT_SETTINGS)) {
+  const exists = db.prepare('SELECT 1 FROM settings WHERE key = ?').get(k);
+  if (!exists) setSetting(k, v);
+}

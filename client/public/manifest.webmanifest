@@ -1,0 +1,17 @@
+{
+  "name": "MOBILORA — Transport & Property Marketplace",
+  "short_name": "MOBILORA",
+  "description": "Book trusted transport and rent homes across Zambia. Launching in Chama District.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#f6f8f7",
+  "theme_color": "#0e5c43",
+  "lang": "en",
+  "categories": ["travel", "business"],
+  "icons": [
+    { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
+    { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "maskable" }
+  ]
+}
