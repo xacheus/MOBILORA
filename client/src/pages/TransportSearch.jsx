@@ -1,7 +1,7 @@
 /* Transport marketplace search. */
 import React, { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { Search, SlidersHorizontal, Truck } from 'lucide-react';
+import { Search, SlidersHorizontal, Truck, X } from 'lucide-react';
 import { api, VEHICLE_CATEGORIES } from '../api.js';
 import { useLoc } from '../store.jsx';
 import { VehicleCard } from '../components/cards.jsx';
@@ -12,12 +12,14 @@ export default function TransportSearch() {
   const { locations, locationId, setLocationId } = useLoc();
   const [data, setData] = useState({ vehicles: [], count: 0 });
   const [loading, setLoading] = useState(true);
+  const [filtersOpen, setFiltersOpen] = useState(false);
 
   const q = params.get('q') || '';
   const category = params.get('category') || 'all';
   const min = params.get('min') || '';
   const max = params.get('max') || '';
   const sort = params.get('sort') || 'featured';
+  const activeCount = [q, category !== 'all' && category, min, max, sort !== 'featured' && sort].filter(Boolean).length;
 
   const set = (patch) => {
     const next = new URLSearchParams(params);
@@ -52,7 +54,16 @@ export default function TransportSearch() {
         <Link to="/register?as=driver" className="btn btn-outline"><Truck size={15} /> List your vehicle</Link>
       </div>
 
-      <form className="filter-bar mb-2" onSubmit={(e) => e.preventDefault()}>
+      <div className="row between wrapx mb-2">
+        <button type="button" className="btn btn-outline btn-sm filters-toggle"
+          aria-expanded={filtersOpen} onClick={() => setFiltersOpen((o) => !o)}>
+          <SlidersHorizontal size={14} /> Filters
+          {activeCount > 0 && <span className="badge badge-verified">{activeCount}</span>}
+          {filtersOpen ? <X size={13} /> : null}
+        </button>
+      </div>
+
+      <form className={`filter-bar mb-2 ${filtersOpen ? 'open' : ''}`} onSubmit={(e) => e.preventDefault()}>
         <div className="field">
           <label>Search</label>
           <div className="row" style={{ gap: 6 }}>

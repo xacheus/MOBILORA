@@ -82,17 +82,20 @@ export default function PropertyDetail() {
 
       <div className="gallery mb-2">
         {/* Desktop: mosaic with click-to-expand */}
-        <div className="gallery-desktop">
+        <div className={`gallery-desktop ${photos.length < 2 ? 'single' : ''}`}>
           <div className="main">{photos[shot] ? <img src={mediaUrl(photos[shot])} alt={p.title} /> : <div className="skeleton" style={{ height: '100%' }} />}</div>
-          <div className="side">
-            {photos.slice(1, 3).map((ph, i) => (
-              <img key={i} src={mediaUrl(ph)} alt="" onClick={() => setShot(i + 1)} style={{ cursor: 'pointer' }} />
-            ))}
-            {photos.length < 2 && photos[0] && <img src={mediaUrl(photos[0])} alt="" style={{ filter: 'brightness(.7)', cursor: 'pointer' }} onClick={() => setShot(0)} />}
-            {photos.length > 3 && (
-              <button className="more" onClick={() => setShot(3)}>+{photos.length - 3} more</button>
-            )}
-          </div>
+          {photos.length > 1 && (
+            <div className="side">
+              <div className="cell"><img src={mediaUrl(photos[1])} alt="" onClick={() => setShot(1)} style={{ cursor: 'pointer' }} /></div>
+              <div className="cell">
+                <img src={mediaUrl(photos[2] || photos[0])} alt=""
+                  onClick={() => setShot(photos[2] ? 2 : 0)} style={{ cursor: 'pointer' }} />
+                {photos.length > 3 && (
+                  <button className="more" onClick={() => setShot(3)}>+{photos.length - 3} more</button>
+                )}
+              </div>
+            </div>
+          )}
         </div>
         {/* Mobile: swipeable photo strip (deliberate horizontal-scroll component) */}
         {photos.length > 0 && (

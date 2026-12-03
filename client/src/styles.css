@@ -331,7 +331,15 @@ a.list-card:hover { text-decoration: none; box-shadow: var(--shadow-2); }
 /* ---------- Filter bar & chips ---------- */
 .filter-bar { display: flex; gap: 10px; flex-wrap: wrap; align-items: flex-end; background: var(--surface); border: 1px solid var(--line-soft); border-radius: var(--r-lg); padding: 12px; box-shadow: var(--shadow-1); }
 .filter-bar .field { margin-bottom: 0; min-width: 140px; flex: 1 1 140px; max-width: 100%; }
-@media (max-width: 560px) { .filter-bar .field { flex: 1 1 100%; } }
+/* Progressive disclosure: on small screens the filter panel collapses behind a
+   toggle so results stay above the fold; quick-filter chips remain visible. */
+.filters-toggle { display: none; }
+@media (max-width: 560px) {
+  .filter-bar .field { flex: 1 1 100%; }
+  .filters-toggle { display: inline-flex; }
+  .filter-bar { display: none; }
+  .filter-bar.open { display: flex; }
+}
 .chip-row { display: flex; gap: 6px; flex-wrap: wrap; }
 .chip {
   font-size: 12.5px; font-weight: 600; background: var(--surface); color: var(--n-600);
@@ -353,11 +361,12 @@ button.chip { font-family: inherit; }
 .gallery { border-radius: var(--r-lg); overflow: hidden; background: var(--n-100); }
 /* Desktop: mosaic */
 .gallery-desktop { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 4px; }
+.gallery-desktop.single { grid-template-columns: minmax(0, 1fr); }
 .gallery-desktop .main { aspect-ratio: 16 / 10; }
 .gallery-desktop .main img { width: 100%; height: 100%; object-fit: cover; }
 .gallery-desktop .side { display: grid; grid-template-rows: 1fr 1fr; gap: 4px; }
-.gallery-desktop .side > * { position: relative; }
-.gallery-desktop .side img { width: 100%; height: 100%; object-fit: cover; }
+.gallery-desktop .side .cell { position: relative; overflow: hidden; min-height: 0; }
+.gallery-desktop .side .cell img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .gallery-desktop .more { position: absolute; inset: 0; background: rgba(26,31,26,.45); color: #fff; display: flex; align-items: center; justify-content: center; font-weight: 600; font-size: 13px; border: none; cursor: pointer; width: 100%; }
 /* Mobile: swipeable strip (deliberate horizontal-scroll component) */
 .gallery-swipe { display: none; }
