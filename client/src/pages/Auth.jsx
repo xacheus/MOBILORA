@@ -69,7 +69,11 @@ export function Register() {
     e.preventDefault(); setBusy(true); setErr('');
     try {
       await register(form);
-      nav(as === 'driver' ? '/dashboard/vehicles?new=1' : as === 'landlord' ? '/dashboard/properties?new=1' : '/');
+      // Providers: attach the matching account type immediately so the
+      // onboarding listing form works right away.
+      if (as === 'driver') await api.post('/api/auth/profiles', { kind: 'driver' }).catch(() => {});
+      if (as === 'landlord') await api.post('/api/auth/profiles', { kind: 'landlord' }).catch(() => {});
+      nav(as === 'driver' ? '/dashboard/vehicles?new=1' : as === 'landlord' ? '/landlord?new=1' : '/');
     } catch (e2) { setErr(e2.message); }
     finally { setBusy(false); }
   };

@@ -61,16 +61,18 @@ export function requireAdmin(req, res, next) {
   next();
 }
 
-/** Require a specific provider profile kind (driver, landlord, ...) or admin. */
+/** Require a provider profile of one of the given kinds (any verification
+ *  state). Unverified providers may still submit listings — those go through
+ *  admin review first — but only *verified* profiles earn the trust badge. */
 export function requireProviderKind(...kinds) {
   return (req, res, next) => {
     if (!req.user) return res.status(401).json({ error: 'Please sign in to continue.' });
     if (req.user.is_admin) return next();
     const rows = db
-      .prepare('SELECT kind FROM provider_profiles WHERE user_id = ? AND status IN (?, ?)')
-      .all(req.user.id, 'verified', 'pending');
+      .prepare('SELECT kind FROM provider_profiles WHERE user_id = ? AND status IN (?, ?, ?)')
+      .all(req.user.id, 'verified', 'pending', 'unverified');
     const ok = rows.some((r) => kinds.includes(r.kind));
-    if (!ok) return res.status(403).json({ error: `This action requires a verified ${kinds.join(' / ')} account.` });
+    if (!ok) return res.status(403).json({ error: `This action requires a ${kinds.join(' / ')} account type. Add one from your profile.` });
     next();
   };
 }
