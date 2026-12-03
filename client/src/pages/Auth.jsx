@@ -46,9 +46,10 @@ export function Login() {
           {[['admin@mobilora.zm', 'Administrator'], ['joseph@mobilora.zm', 'Driver / vehicle owner (Chama)'],
             ['grace@mobilora.zm', 'Landlord + agent (Lusaka)'], ['patient@mobilora.zm', 'Customer'],
             ['faith@mobilora.zm', 'Landlord — pending verification']].map(([em, label]) => (
-            <button key={em} className="btn btn-outline btn-sm" style={{ justifyContent: 'space-between' }}
+            <button key={em} className="btn btn-outline btn-sm"
+              style={{ justifyContent: 'space-between', whiteSpace: 'normal', flexWrap: 'wrap', gap: 2, textAlign: 'left' }}
               onClick={() => setForm({ email: em, password: 'Password123!' })}>
-              <span>{label}</span><span className="tiny muted">{em}</span>
+              <span>{label}</span><span className="tiny muted" style={{ overflowWrap: 'anywhere' }}>{em}</span>
             </button>
           ))}
         </div>
@@ -85,9 +86,9 @@ export function Register() {
         <h1 style={{ fontSize: 22 }}>Create your free account</h1>
         <p className="muted small">One account for transport and properties. Add provider roles any time from your profile.</p>
 
-        <div className="row mb-2" style={{ gap: 8 }}>
-          <div className="chip" style={{ flex: 1, justifyContent: 'center', display: 'flex' }}><Truck size={14} /> Book or offer transport</div>
-          <div className="chip" style={{ flex: 1, justifyContent: 'center', display: 'flex' }}><Building2 size={14} /> Rent or list property</div>
+        <div className="row wrapx mb-2" style={{ gap: 8 }}>
+          <div className="chip" style={{ flex: '1 1 180px', justifyContent: 'center', display: 'flex', whiteSpace: 'normal', textAlign: 'center' }}><Truck size={14} style={{ flexShrink: 0 }} /> Book or offer transport</div>
+          <div className="chip" style={{ flex: '1 1 180px', justifyContent: 'center', display: 'flex', whiteSpace: 'normal', textAlign: 'center' }}><Building2 size={14} style={{ flexShrink: 0 }} /> Rent or list property</div>
         </div>
 
         {err && <div className="banner banner-err mb-2">{err}</div>}
