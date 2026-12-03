@@ -19,6 +19,7 @@ import Profile from './pages/Profile.jsx';
 import Dashboard from './pages/Dashboard.jsx';
 import Landlord from './pages/Landlord.jsx';
 import Admin from './pages/Admin.jsx';
+import Verification from './pages/Verification.jsx';
 
 function Protected() {
   const { user, loading } = useAuth();
@@ -62,6 +63,7 @@ export default function App() {
           <Route path="profile" element={<Profile />} />
           <Route path="dashboard/*" element={<Dashboard />} />
           <Route path="landlord" element={<Landlord />} />
+          <Route path="verification" element={<Verification />} />
           <Route path="admin" element={<Admin />} />
         </Route>
 

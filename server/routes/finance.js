@@ -146,7 +146,7 @@ router.post('/payouts/:id/:action(approve|pay|reject|cancel)', requireAuth, requ
     db.prepare(`UPDATE payouts SET status = 'approved', approved_at = datetime('now'), approved_by = ? WHERE id = ?`)
       .run(req.user.id, payout.id);
     notify(payout.provider_id, 'finance', 'Payout approved ✅',
-      `Your payout ${payout.ref} (K${payout.amount.toFixed(2)}) was approved and is queued for transfer.`, '/dashboard/earnings');
+      `Your payout ${payout.ref} (K${payout.amount.toFixed(2)}) was approved and is queued for transfer.`, '/dashboard/payouts');
     logAudit(req.user.id, 'payout.approved', 'payout', payout.id);
     return res.json({ payout: db.prepare('SELECT * FROM payouts WHERE id = ?').get(payout.id) });
   }
@@ -156,7 +156,7 @@ router.post('/payouts/:id/:action(approve|pay|reject|cancel)', requireAuth, requ
     const result = settlePayout(payout, req.user.id);
     if (req.body?.reference) db.prepare('UPDATE payouts SET reference = ? WHERE id = ?').run(String(req.body.reference), payout.id);
     notify(payout.provider_id, 'finance', 'Payout sent 💸',
-      `Your payout ${payout.ref} (K${payout.amount.toFixed(2)}) has been sent via ${payout.method}.`, '/dashboard/earnings');
+      `Your payout ${payout.ref} (K${payout.amount.toFixed(2)}) has been sent via ${payout.method}.`, '/dashboard/payouts');
     logAudit(req.user.id, 'payout.pay', 'payout', payout.id, result);
     return res.json({ payout: db.prepare('SELECT * FROM payouts WHERE id = ?').get(payout.id), settled_ledger_rows: result.settled });
   }
@@ -165,7 +165,7 @@ router.post('/payouts/:id/:action(approve|pay|reject|cancel)', requireAuth, requ
     db.prepare(`UPDATE payouts SET status = 'rejected', note = COALESCE(?, note) WHERE id = ?`)
       .run(req.body?.reason || null, payout.id);
     notify(payout.provider_id, 'finance', 'Payout rejected',
-      `Your payout ${payout.ref} was rejected.${req.body?.reason ? ` Reason: ${req.body.reason}` : ''}`, '/dashboard/earnings');
+      `Your payout ${payout.ref} was rejected.${req.body?.reason ? ` Reason: ${req.body.reason}` : ''}`, '/dashboard/payouts');
     logAudit(req.user.id, 'payout.rejected', 'payout', payout.id, { reason: req.body?.reason });
     return res.json({ payout: db.prepare('SELECT * FROM payouts WHERE id = ?').get(payout.id) });
   }

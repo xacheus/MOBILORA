@@ -5,23 +5,58 @@ import { Link } from 'react-router-dom';
 import {
   ShieldCheck, Users, Truck, Building2, CreditCard, AlertTriangle,
   Star, Settings as SettingsIcon, ScrollText, BarChart3, FileCheck2, Ban,
-  CheckCircle2, XCircle, ExternalLink, RefreshCcw
+  CheckCircle2, XCircle, ExternalLink, RefreshCcw, Inbox, Wallet, Activity
 } from 'lucide-react';
 import { api, fmtZMW, fmtDateTime, statusLabel, mediaUrl, apiUrl } from '../api.js';
 import { useAuth, useToast } from '../store.jsx';
 import { Empty, Field, Modal, Spinner, StatusPill } from '../components/ui.jsx';
+import AssignmentsAdmin from './admin/Assignments.jsx';
+import FinanceAdmin from './admin/Finance.jsx';
+import ConfigChecklist from './admin/Checklist.jsx';
+import RolesAdmin from './admin/Roles.jsx';
 
 const TABS = [
   ['overview', 'Overview', BarChart3], ['users', 'Users', Users], ['verification', 'Verification', FileCheck2],
   ['listings', 'Listings', Building2], ['bookings', 'Bookings', Truck], ['payments', 'Payments', CreditCard],
+  ['assignments', 'Assignments', Inbox], ['finance', 'Finance', Wallet],
   ['complaints', 'Complaints', AlertTriangle], ['reviews', 'Reviews', Star],
-  ['analytics', 'Analytics', BarChart3], ['settings', 'Settings', SettingsIcon], ['audit', 'Audit log', ScrollText]
+  ['analytics', 'Analytics', BarChart3], ['settings', 'Settings', SettingsIcon], ['audit', 'Audit log', ScrollText],
+  ['checklist', 'System', Activity], ['roles', 'Roles', ShieldCheck]
 ];
+
+/* Cosmetic tab gating that mirrors server permissions (the API remains the
+   enforcement point). Legacy admins (admin_role null) are owners. */
+const TAB_PERM = {
+  users: 'users.read', verification: 'verification.read', listings: 'listings.read',
+  bookings: 'bookings.read', payments: 'payments.read', assignments: 'assignments.read',
+  finance: 'finance.read', complaints: 'complaints.read', reviews: null, /* reviews.moderate */
+  analytics: 'analytics.read', settings: 'settings.read', audit: 'audit.read',
+  checklist: 'dashboard.read', roles: '*',
+};
+const ROLE_PERMS = {
+  operations: ['dashboard.read','users.read','users.suspend','verification.read','verification.review','listings.read','listings.review','bookings.read','assignments.read','assignments.manage','complaints.read','complaints.manage','reviews.moderate','audit.read','analytics.read','settings.read'],
+  finance: ['dashboard.read','users.read','bookings.read','payments.read','payments.manage','finance.read','finance.manage','payouts.read','payouts.manage','settings.read','analytics.read','audit.read'],
+  support: ['users.read','bookings.read','complaints.read','complaints.manage','assignments.read','dashboard.read'],
+  viewer: ['dashboard.read','users.read','bookings.read','payments.read','finance.read','verification.read','listings.read','assignments.read','complaints.read','settings.read','analytics.read','payouts.read'],
+};
+function tabVisible(user, id) {
+  const role = user.admin_role || 'owner';
+  if (role === 'owner') return true;
+  if (id === 'overview') return true;
+  const perm = TAB_PERM[id];
+  if (perm === undefined) return true;
+  if (perm === null) return (ROLE_PERMS[role] || []).includes('reviews.moderate');
+  if (perm === '*') return false;
+  return (ROLE_PERMS[role] || []).includes(perm);
+}
 
 export default function Admin() {
   const { user } = useAuth();
   const toast = useToast();
-  const [tab, setTab] = useState('overview');
+  const [tab, setTab] = useState(() => {
+    const t = new URLSearchParams(window.location.search).get('tab');
+    return TABS.some(([id]) => id === t) ? t : 'overview';
+  });
   const [overview, setOverview] = useState(null);
   const [users, setUsers] = useState(null);
   const [verification, setVerification] = useState(null);
@@ -123,7 +158,7 @@ export default function Admin() {
       </div>
 
       <div className="tabs">
-        {TABS.map(([id, label, Icon]) => (
+        {TABS.filter(([id]) => tabVisible(user, id)).map(([id, label, Icon]) => (
           <button key={id} className={tab === id ? 'on' : ''} onClick={() => setTab(id)}>
             <Icon size={14} style={{ verticalAlign: -2 }} /> {label}
           </button>
@@ -455,6 +490,11 @@ export default function Admin() {
       ) : <Spinner />)}
 
       {/* ---- Settings ---- */}
+      {tab === 'assignments' && <AssignmentsAdmin />}
+      {tab === 'finance' && <FinanceAdmin />}
+      {tab === 'checklist' && <ConfigChecklist />}
+      {tab === 'roles' && <RolesAdmin />}
+
       {tab === 'settings' && (settings ? <AdminSettings settings={settings} setSettings={setSettings} toast={toast} /> : <Spinner />)}
 
       {/* ---- Audit ---- */}
@@ -516,13 +556,41 @@ function AdminSettings({ settings, setSettings, toast }) {
       <div className="card card-pad">
         <h3>Commission & fees</h3>
         <div className="form-grid">
-          <Field label="Platform commission on completed trips (%)"><input className="input" type="number" min="0" max="50" step="0.5" value={form.commission_percent} onChange={(e) => set('commission_percent', Number(e.target.value))} /></Field>
+          <Field label="Fee model" hint="Customer: fee added on top of the provider's price. Provider: fee deducted from the provider's payout.">
+            <select className="input" value={form.fee_model || 'customer'} onChange={(e) => set('fee_model', e.target.value)}>
+              <option value="customer">Added to customer total</option>
+              <option value="provider">Deducted from provider payout</option>
+            </select>
+          </Field>
+          <Field label="Base commission (%)" hint="Per-category overrides in commission_overrides take precedence."><input className="input" type="number" min="0" max="50" step="0.5" value={form.commission_percent} onChange={(e) => set('commission_percent', Number(e.target.value))} /></Field>
+          <Field label="Fixed service fee (K, 0 = off)" hint="When > 0 this replaces the percentage."><input className="input" type="number" min="0" step="0.5" value={form.fixed_service_fee ?? 0} onChange={(e) => set('fixed_service_fee', Number(e.target.value))} /></Field>
+          <Field label="Min / max service fee (K, 0 = off)">
+            <div className="row" style={{ gap: 8 }}>
+              <input className="input" type="number" min="0" placeholder="min" value={form.min_service_fee ?? 0} onChange={(e) => set('min_service_fee', Number(e.target.value))} />
+              <input className="input" type="number" min="0" placeholder="max" value={form.max_service_fee ?? 0} onChange={(e) => set('max_service_fee', Number(e.target.value))} />
+            </div>
+          </Field>
           <Field label="Suggested deposit (%)"><input className="input" type="number" min="0" max="100" value={form.deposit_percent} onChange={(e) => set('deposit_percent', Number(e.target.value))} /></Field>
           <Field label="Free cancellation window (hours)"><input className="input" type="number" min="0" value={form.cancellation_free_hours} onChange={(e) => set('cancellation_free_hours', Number(e.target.value))} /></Field>
           <Field label="Late cancellation fee (%)"><input className="input" type="number" min="0" max="100" value={form.late_cancel_fee_percent} onChange={(e) => set('late_cancel_fee_percent', Number(e.target.value))} /></Field>
           <Field label="Featured listing price (K/week)"><input className="input" type="number" min="0" value={form.featured_price} onChange={(e) => set('featured_price', Number(e.target.value))} /></Field>
           <Field label="Promoted listing price (K/week)"><input className="input" type="number" min="0" value={form.promoted_price} onChange={(e) => set('promoted_price', Number(e.target.value))} /></Field>
         </div>
+      </div>
+
+      <div className="card card-pad">
+        <h3>Provider payouts</h3>
+        <div className="form-grid">
+          <Field label="Payout schedule">
+            <select className="input" value={form.payout_schedule || 'weekly'} onChange={(e) => set('payout_schedule', e.target.value)}>
+              <option value="weekly">Weekly</option>
+              <option value="fortnightly">Fortnightly</option>
+              <option value="monthly">Monthly</option>
+            </select>
+          </Field>
+          <Field label="Minimum payout (K)"><input className="input" type="number" min="0" value={form.payout_min_amount ?? 50} onChange={(e) => set('payout_min_amount', Number(e.target.value))} /></Field>
+        </div>
+        <p className="tiny muted">Commission changes apply to new bookings only — existing bookings keep the fee snapshotted when they were made.</p>
       </div>
 
       <div className="card card-pad">

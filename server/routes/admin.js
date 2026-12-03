@@ -359,6 +359,7 @@ router.patch('/users/:id/admin-role', (req, res) => {
     return res.status(403).json({ error: 'Only the platform owner can change admin roles.' });
   const target = db.prepare('SELECT * FROM users WHERE id = ?').get(Number(req.params.id));
   if (!target || !target.is_admin) return res.status(404).json({ error: 'Admin user not found.' });
+  if (target.id === req.user.id) return res.status(400).json({ error: 'You cannot change your own admin role.' });
   const { admin_role } = req.body || {};
   const valid = ['owner', 'operations', 'finance', 'support', 'viewer', null];
   if (!valid.includes(admin_role))

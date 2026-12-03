@@ -77,7 +77,7 @@ export const ADMIN_ROLES = ['owner', 'operations', 'finance', 'support', 'viewer
 export const ADMIN_PERMISSIONS = {
   owner: ['*'],
   operations: [
-    'users.read', 'users.suspend', 'verification.read', 'verification.review',
+    'dashboard.read', 'users.read', 'users.suspend', 'verification.read', 'verification.review',
     'listings.read', 'listings.review', 'bookings.read', 'assignments.read', 'assignments.manage',
     'complaints.read', 'complaints.manage', 'reviews.moderate', 'audit.read', 'analytics.read',
     'settings.read',

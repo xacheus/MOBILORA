@@ -181,10 +181,19 @@ export default function BookingDetail() {
           <div className="card card-pad">
             <h3>Fare</h3>
             <div className="row between"><span className="small muted">Quoted price</span><strong>{fmtZMW(b.price)}</strong></div>
+            {b.service_fee > 0 && b.fee_model === 'customer' && (
+              <div className="row between"><span className="small muted">MOVENTRA service fee ({b.fee_percent ?? '—'}%)</span><span>{fmtZMW(b.service_fee)}</span></div>
+            )}
+            {b.service_fee > 0 && b.fee_model === 'customer' && (
+              <div className="row between"><span className="small muted">Estimated total</span><strong>{fmtZMW(b.customer_total ?? b.price + b.service_fee)}</strong></div>
+            )}
             <div className="row between"><span className="small muted">Deposit</span><span>{fmtZMW(b.deposit)}</span></div>
             <div className="row between"><span className="small muted">Payment</span><StatusPill status={b.payment_status} /></div>
             {isProvider && b.status === 'completed' && (
               <div className="row between mt-1"><span className="small muted">Platform commission</span><span>{fmtZMW(b.commission)}</span></div>
+            )}
+            {isProvider && b.status === 'completed' && b.provider_receives != null && (
+              <div className="row between"><span className="small muted">Your share after fee</span><strong>{fmtZMW(b.provider_receives)}</strong></div>
             )}
             <hr className="divider" />
             <div className="col" style={{ gap: 6 }}>
