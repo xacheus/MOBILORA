@@ -364,8 +364,12 @@ button.chip { font-family: inherit; }
 .gallery-desktop.single { grid-template-columns: minmax(0, 1fr); }
 .gallery-desktop .main { aspect-ratio: 16 / 10; }
 .gallery-desktop .main img { width: 100%; height: 100%; object-fit: cover; }
-.gallery-desktop .side { display: grid; grid-template-rows: 1fr 1fr; gap: 4px; }
-.gallery-desktop .side .cell { position: relative; overflow: hidden; min-height: 0; }
+/* Side column: absolutely stacked cells so the MAIN photo's aspect ratio
+   governs the gallery height (no grey strip, no content-driven rows). */
+.gallery-desktop .side { position: relative; }
+.gallery-desktop .side .cell { position: absolute; left: 0; right: 0; height: calc(50% - 2px); overflow: hidden; }
+.gallery-desktop .side .cell:first-child { top: 0; }
+.gallery-desktop .side .cell:last-child { bottom: 0; }
 .gallery-desktop .side .cell img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .gallery-desktop .more { position: absolute; inset: 0; background: rgba(26,31,26,.45); color: #fff; display: flex; align-items: center; justify-content: center; font-weight: 600; font-size: 13px; border: none; cursor: pointer; width: 100%; }
 /* Mobile: swipeable strip (deliberate horizontal-scroll component) */
