@@ -1,6 +1,6 @@
-# Deploying MOBILORA
+# Deploying MOVENTRA
 
-MOBILORA ships as **two pieces**:
+MOVENTRA ships as **two pieces**:
 
 | Piece | What it is | Where it runs |
 |---|---|---|

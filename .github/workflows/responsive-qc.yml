@@ -6,6 +6,10 @@ on:
     branches: [main]
   workflow_dispatch:
 
+permissions:
+  contents: read
+  pull-requests: write
+
 jobs:
   audit:
     runs-on: ubuntu-latest
@@ -40,7 +44,44 @@ jobs:
           curl -sf http://localhost:3000/api/health || (cat server.log && exit 1)
 
       - name: Run responsive audit
+        id: audit
+        continue-on-error: true
         run: node scripts/audit-responsive.mjs --base http://localhost:3000 --out qc-report
+
+      - name: Post report to the pull request
+        if: always() && github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          if [ ! -f qc-report.md ]; then
+            echo "## Responsive QC — audit did not produce a report" > comment.md
+            echo "The audit script failed before writing qc-report.md. See the job log." >> comment.md
+          else
+            {
+              echo "<!-- responsive-qc -->"
+              echo ""
+              echo "**Run:** [$RUN_URL]($RUN_URL) · commit \`${GITHUB_SHA:0:7}\`"
+              echo ""
+              head -c 55000 qc-report.md
+            } > comment.md
+          fi
+          jq -Rs '{body: .}' < comment.md > payload.json
+          EXISTING=$(gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" --paginate \
+            --jq '.[] | select(.body | startswith("<!-- responsive-qc -->")) | .id' | head -1)
+          if [ -n "$EXISTING" ]; then
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$EXISTING" --input payload.json > /dev/null
+          else
+            gh pr comment "$PR" --body-file comment.md > /dev/null
+          fi
+          echo "Report posted to PR #$PR"
+
+      - name: Fail on violations
+        if: steps.audit.outcome == 'failure'
+        run: |
+          echo "Responsive QC found violations — see the report comment on this PR."
+          exit 1
 
       - name: Upload QC report
         if: always()

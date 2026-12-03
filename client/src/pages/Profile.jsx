@@ -69,9 +69,9 @@ export default function Profile() {
     } catch (e2) { toast(e2.message, 'err'); }
   };
 
-  const statusIcon = (s) => s === 'verified' ? <CheckCircle2 size={14} color="var(--brand-700)" />
-    : s === 'pending' ? <Clock size={14} color="var(--accent-700)" />
-    : s === 'rejected' ? <XCircle size={14} color="var(--danger-700)" />
+  const statusIcon = (s) => s === 'verified' ? <CheckCircle2 size={14} style={{ color: 'var(--brand-700)' }} />
+    : s === 'pending' ? <Clock size={14} style={{ color: 'var(--accent-700)' }} />
+    : s === 'rejected' ? <XCircle size={14} style={{ color: 'var(--danger-700)' }} />
     : <ShieldCheck size={14} className="muted" />;
 
   return (

@@ -36,7 +36,12 @@ export default function Landlord() {
   };
   useEffect(() => { if (user) loadAll(); }, [user]);
   useEffect(() => {
-    if (params.get('new') === '1' && props) { openNew(); setParams({}, { replace: true }); }
+    if (params.get('new') === '1' && props) {
+      openNew();
+      const next = new URLSearchParams(params);
+      next.delete('new');
+      setParams(next, { replace: true });   // keep ?tab= intact
+    }
   }, [params, props]);
 
   if (!user) return <Empty title="Sign in to open your landlord dashboard" action={<Link className="btn btn-primary" to="/login">Sign in</Link>} />;

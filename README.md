@@ -1,8 +1,8 @@
-# MOBILORA — Smart Transport & Property Marketplace
+# MOVENTRA — Smart Transport & Property Marketplace
 
 **Launch market: Chama District, Zambia 🇿🇲 · expanding to Chipata, Lusaka, Kabwe and beyond**
 
-MOBILORA is a mobile-first marketplace that brings two services into one trusted platform:
+MOVENTRA is a mobile-first marketplace that brings two services into one trusted platform:
 
 1. 🚚 **Transport & vehicle booking** — cars, taxis, airport transfers, town-to-town routes, pickups, vans,
    trucks, goods, furniture moves, building materials, parcels and event transport.
@@ -162,6 +162,40 @@ the app runs fully on in-app notifications.
   booking monitor, payment console (confirm/fail/refund), complaints, review moderation,
   analytics (revenue by source, monthly bookings, top providers, listings by location),
   settings editor, audit log.
+
+---
+
+## Design system & responsive QC
+
+The UI is built on one token-based design system (`client/src/styles.css`):
+
+- **Colour**: warm-neutral foundation, deep-forest brand (`--brand-*`), a single
+  ochre accent (`--accent-*`) reserved for trust signals (ratings, featured).
+- **Type**: Inter for UI, Fraunces for editorial headings — both self-hosted
+  via `@fontsource` (no CDN, no layout shift).
+- **Layout**: fluid grids with `minmax(0, 1fr)` tracks; breakpoints *reduce
+  columns*, they never reflow rows. One page container (`.wrap`) everywhere.
+- **Overflow policy**: no page-level horizontal scrolling at any width.
+  Tables become stacked, labelled records ≤760px; the top nav collapses
+  progressively; long text wraps (`overflow-wrap`). Horizontal scrolling exists
+  only inside deliberate components: the mobile photo-gallery strip, tab strips
+  and the photo uploader.
+- **Mobile**: fixed five-slot bottom nav (Home · Explore · Saved · Activity ·
+  Account), sticky price + single-CTA bar on detail pages, ≥44px touch targets.
+
+**Automated QC** — `npm run qc:responsive` (or the *Responsive QC* GitHub
+Action) runs every main screen through headless Chromium at
+360 / 390 / 412 / 768 / 1280 / 1920 px and fails on horizontal overflow,
+oversized images, missing bottom nav or uncaught JS errors:
+
+```bash
+npm run build && npm start &          # serve client/dist + API on :3000
+npx playwright install chromium       # once
+node scripts/audit-responsive.mjs --base http://localhost:3000
+```
+
+The report is written to `qc-report.md` / `qc-report.json` (uploaded as a CI
+artifact on every pull request).
 
 ---
 

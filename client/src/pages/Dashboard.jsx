@@ -1,6 +1,6 @@
 /* Provider dashboard: overview, vehicles, bookings, earnings, reviews, subscription. */
 import React, { useEffect, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import {
   Truck, Building2, Wallet, Star, Plus, Pause, Play, Trash2,
   Sparkles, CreditCard, TrendingUp, CalendarDays
@@ -18,7 +18,11 @@ const emptyVehicle = { title: '', category: 'taxi', make: '', model: '', year: '
 
 export default function Dashboard() {
   const [params, setParams] = useSearchParams();
-  const tab = params.get('tab') || 'overview';
+  const location = useLocation();
+  // Tab can come from ?tab= or from the /dashboard/<tab> path segment (deep links
+  // like /dashboard/vehicles?new=1 from registration keep working).
+  const pathTab = location.pathname.split('/').filter(Boolean)[1];
+  const tab = params.get('tab') || (TABS.some(([id]) => id === pathTab) ? pathTab : 'overview');
   const { user, refresh } = useAuth();
   const { locations } = useLoc();
   const toast = useToast();
@@ -44,7 +48,12 @@ export default function Dashboard() {
   };
   useEffect(() => { if (user) loadAll(); }, [user]);
   useEffect(() => {
-    if (params.get('new') === '1' && vehicles) { openNew(); setParams({}, { replace: true }); }
+    if (params.get('new') === '1' && vehicles) {
+      openNew();
+      const next = new URLSearchParams(params);
+      next.delete('new');
+      setParams(next, { replace: true });   // keep ?tab= intact
+    }
   }, [params, vehicles]);
 
   if (!user) return <Empty title="Sign in to open your dashboard" action={<Link className="btn btn-primary" to="/login">Sign in</Link>} />;
