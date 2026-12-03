@@ -7,6 +7,7 @@ import {
 } from 'lucide-react';
 import { useAuth, useLoc } from '../store.jsx';
 import { api, timeAgo } from '../api.js';
+import { enablePush, disablePush, PUSH_TOKEN_KEY } from '../firebase.js';
 
 function BrandMark() {
   return (
@@ -24,9 +25,29 @@ function BrandMark() {
 function NotificationsBell() {
   const [open, setOpen] = useState(false);
   const [data, setData] = useState({ notifications: [], unread: 0 });
+  const [pushOn, setPushOn] = useState(() => !!localStorage.getItem(PUSH_TOKEN_KEY));
+  const [pushReason, setPushReason] = useState('');
+  const [pushBusy, setPushBusy] = useState(false);
   const ref = useRef(null);
   const load = () => api.get('/api/notifications').then(setData).catch(() => {});
   useEffect(() => { load(); const t = setInterval(load, 30000); return () => clearInterval(t); }, []);
+  useEffect(() => {
+    // Foreground FCM message arrived → refresh the bell immediately.
+    const onPush = () => load();
+    window.addEventListener('mobilora:push', onPush);
+    return () => window.removeEventListener('mobilora:push', onPush);
+  }, []);
+  const doEnablePush = async () => {
+    setPushBusy(true); setPushReason('');
+    const r = await enablePush();
+    setPushBusy(false);
+    if (r.ok) { localStorage.setItem(PUSH_TOKEN_KEY, r.token); setPushOn(true); }
+    else setPushReason(r.reason);
+  };
+  const doDisablePush = async () => {
+    await disablePush();
+    setPushOn(false);
+  };
   useEffect(() => {
     const onClick = (e) => { if (ref.current && !ref.current.contains(e.target)) setOpen(false); };
     document.addEventListener('mousedown', onClick);
@@ -52,6 +73,19 @@ function NotificationsBell() {
                 Mark all read
               </button>
             )}
+          </div>
+          <div style={{ padding: '10px 14px', borderTop: '1px solid var(--line-soft)' }}>
+            {pushOn ? (
+              <div className="row between">
+                <span className="small muted">🔔 Push notifications are on for this device</span>
+                <button className="btn btn-ghost btn-sm" onClick={doDisablePush}>Turn off</button>
+              </div>
+            ) : (
+              <button className="btn btn-outline btn-sm btn-block" disabled={pushBusy} onClick={doEnablePush}>
+                {pushBusy ? 'Enabling…' : 'Enable push notifications on this device'}
+              </button>
+            )}
+            {pushReason && <div className="tiny muted mt-1">{pushReason}</div>}
           </div>
           {data.notifications.length === 0 && <div className="empty" style={{ padding: 26 }}>You're all caught up.</div>}
           {data.notifications.slice(0, 20).map((n) => (

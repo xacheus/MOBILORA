@@ -134,6 +134,28 @@ installable PWA (manifest + service worker, Android-packagable via Capacitor/TWA
   listings, application fees (off by default — "only where legally permitted").
 - All prices/commissions configurable in Admin → Settings.
 
+### Push notifications & analytics (Firebase)
+
+The PWA integrates the Firebase web SDK (project `mobilora0`):
+
+- **GA4 analytics** initialises in production builds only (`client/src/firebase.js`).
+- **FCM web push**: users opt in from the bell menu ("Enable push notifications on
+  this device"); the browser subscribes via `firebase-messaging-sw.js`, and the
+  token is stored per device in `push_tokens`. Every in-app notification is also
+  fanned out through **FCM HTTP v1** (`server/lib/notify.js`) using an OAuth2
+  assertion signed with a service account — which lives **only on the API host**
+  (`FCM_SERVICE_ACCOUNT` / `FCM_SERVICE_ACCOUNT_JSON`), never in the bundle.
+- Firebase **web API keys are public by design** (Google embeds them in client
+  source); protect data with Firebase Security Rules / App Check, not by hiding
+  the key. Server credentials are the only secret and stay server-side.
+- Degradation is graceful: without a VAPID key or permission, everything falls
+  back to in-app notifications and the bell simply explains why push is off.
+
+Required env for push: frontend `VITE_FIREBASE_VAPID_KEY` (Firebase console →
+Project settings → Cloud Messaging → Web Push certificates); server
+`FCM_SERVICE_ACCOUNT` (service-account JSON path or inline JSON). Without them
+the app runs fully on in-app notifications.
+
 ### Administration
 - Overview KPIs (users, GMV, commission, queues), user management (suspend/reinstate, admin grants),
   verification queue with private document review, listing moderation (approve/reject/suspend),
