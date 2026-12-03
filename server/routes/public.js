@@ -1,4 +1,4 @@
-/** MOBILORA — locations & public settings. */
+/** MOVENTRA — locations & public settings. */
 import { Router } from 'express';
 import { db, allSettings } from '../db.js';
 

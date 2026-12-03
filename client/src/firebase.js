@@ -1,5 +1,5 @@
 /* ============================================================
-   MOBILORA — Firebase web integration (GA4 analytics + FCM web push)
+   MOVENTRA — Firebase web integration (GA4 analytics + FCM web push)
 
    NOTE ON SECRETS: Firebase *web* API keys (apiKey / appId /
    messagingSenderId) are public identifiers by design — Google's own
@@ -56,7 +56,7 @@ export async function setupForegroundPush() {
     if (!(await isSupported())) return;
     const messaging = getMessaging(await getApp());
     onMessage(messaging, (payload) => {
-      const title = payload?.notification?.title || payload?.data?.title || 'MOBILORA';
+      const title = payload?.notification?.title || payload?.data?.title || 'MOVENTRA';
       const body = payload?.notification?.body || payload?.data?.body || '';
       window.dispatchEvent(new CustomEvent('mobilora:push', { detail: { title, body } }));
     });

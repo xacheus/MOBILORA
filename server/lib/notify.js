@@ -1,5 +1,5 @@
 /**
- * MOBILORA — notification helper.
+ * MOVENTRA — notification helper.
  *
  * Every notification is always written in-app (notifications table).
  * When a Firebase service account is configured on the API host

@@ -1,4 +1,4 @@
-/** MOBILORA — vehicle listings (transport marketplace). */
+/** MOVENTRA — vehicle listings (transport marketplace). */
 import { Router } from 'express';
 import { db, logAudit } from '../db.js';
 import { requireAuth, requireProviderKind } from '../middleware/auth.js';
@@ -40,7 +40,7 @@ function decorate(v, viewerId) {
   return {
     ...v,
     photos,
-    owner_name: owner?.name ?? 'MOBILORA provider',
+    owner_name: owner?.name ?? 'MOVENTRA provider',
     owner_phone: owner?.phone ?? null,
     owner_rating: rating,
     owner_reviews: reviews,

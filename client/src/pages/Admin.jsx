@@ -118,7 +118,7 @@ export default function Admin() {
       <div className="row between mb-2">
         <div>
           <h1 style={{ margin: 0, marginBottom: 2 }}><ShieldCheck size={22} style={{ verticalAlign: -3 }} /> Administration</h1>
-          <p className="muted small" style={{ margin: 0 }}>MOBILORA platform management · signed in as {user.name}</p>
+          <p className="muted small" style={{ margin: 0 }}>MOVENTRA platform management · signed in as {user.name}</p>
         </div>
       </div>
 
@@ -167,22 +167,22 @@ export default function Admin() {
             <tbody>
               {users.map((u) => (
                 <tr key={u.id}>
-                  <td>
+                  <td data-label="User">
                     <strong className="small">{u.name}{u.is_admin ? ' ★' : ''}</strong>
                     <div className="tiny muted">{u.email} · {u.phone || 'no phone'}</div>
                   </td>
-                  <td>
+                  <td data-label="Roles">
                     <div className="row wrapx" style={{ gap: 4 }}>
                       {u.profiles.map((p) => <Badge2 key={p.id} kind={p.kind} status={p.status} />)}
                       {!u.profiles.length && <span className="tiny muted">customer</span>}
                     </div>
                   </td>
-                  <td className="tiny muted">
+                  <td className="tiny muted" data-label="Activity">
                     {u.bookings_as_customer} bookings · {u.bookings_as_provider} as provider<br />
                     {u.vehicles} vehicles · {u.properties} properties
                   </td>
-                  <td>{u.suspended ? <StatusPill status="suspended" /> : <StatusPill status="active" />}</td>
-                  <td>
+                  <td data-label="Status">{u.suspended ? <StatusPill status="suspended" /> : <StatusPill status="active" />}</td>
+                  <td className="actions">
                     <div className="row" style={{ gap: 4, justifyContent: 'flex-end' }}>
                       {u.suspended
                         ? <button className="btn btn-outline btn-sm" onClick={() => unsuspend(u)}><CheckCircle2 size={13} /> Reinstate</button>
@@ -306,12 +306,12 @@ export default function Admin() {
             <tbody>
               {bookings.map((b) => (
                 <tr key={b.id}>
-                  <td><Link to={`/bookings/${b.id}`}><span className="ref-code">{b.ref}</span></Link></td>
-                  <td className="small">{b.pickup} → {b.destination}<div className="tiny muted">{b.trip_date}</div></td>
-                  <td className="small">{b.vehicle_title}</td>
-                  <td className="small">{b.customer_name} → {b.provider_name}</td>
-                  <td className="small bold">{fmtZMW(b.price)}</td>
-                  <td><StatusPill status={b.status} /></td>
+                  <td data-label="Ref"><Link to={`/bookings/${b.id}`}><span className="ref-code">{b.ref}</span></Link></td>
+                  <td className="small" data-label="Trip">{b.pickup} → {b.destination}<div className="tiny muted">{b.trip_date}</div></td>
+                  <td className="small" data-label="Vehicle">{b.vehicle_title}</td>
+                  <td className="small" data-label="Customer → Provider">{b.customer_name} → {b.provider_name}</td>
+                  <td className="small bold" data-label="Price">{fmtZMW(b.price)}</td>
+                  <td data-label="Status"><StatusPill status={b.status} /></td>
                 </tr>
               ))}
             </tbody>
@@ -336,13 +336,13 @@ export default function Admin() {
                 <tbody>
                   {payments.map((p) => (
                     <tr key={p.id}>
-                      <td><span className="ref-code">{p.ref}</span><div className="tiny muted">{fmtDateTime(p.created_at)}</div></td>
-                      <td className="small">{statusLabel(p.purpose)}{p.note ? <div className="tiny muted">{p.note}</div> : null}</td>
-                      <td className="small">{p.payer_name} → {p.payee_name || 'platform'}</td>
-                      <td className="small">{p.method.replace('_', ' ')}</td>
-                      <td className="small bold">{fmtZMW(p.amount)}</td>
-                      <td><StatusPill status={p.status} />{p.provider_ref ? <div className="tiny muted">{p.provider_ref}</div> : null}</td>
-                      <td>
+                      <td data-label="Ref"><span className="ref-code">{p.ref}</span><div className="tiny muted">{fmtDateTime(p.created_at)}</div></td>
+                      <td className="small" data-label="Purpose">{statusLabel(p.purpose)}{p.note ? <div className="tiny muted">{p.note}</div> : null}</td>
+                      <td className="small" data-label="Payer → Payee">{p.payer_name} → {p.payee_name || 'platform'}</td>
+                      <td className="small" data-label="Method">{p.method.replace('_', ' ')}</td>
+                      <td className="small bold" data-label="Amount">{fmtZMW(p.amount)}</td>
+                      <td data-label="Status"><StatusPill status={p.status} />{p.provider_ref ? <div className="tiny muted">{p.provider_ref}</div> : null}</td>
+                      <td className="actions">
                         <div className="row" style={{ gap: 4, justifyContent: 'flex-end' }}>
                           {p.status === 'awaiting_provider_confirmation' && <>
                             <button className="btn btn-primary btn-sm" onClick={() => confirmPayment(p)}><RefreshCcw size={13} /> Provider confirmed</button>
@@ -357,7 +357,7 @@ export default function Admin() {
               </table>
             </div>
           )}
-          <p className="tiny muted">"Provider confirmed" records the payment-provider callback (webhook in production). MOBILORA never auto-confirms payments.</p>
+          <p className="tiny muted">"Provider confirmed" records the payment-provider callback (webhook in production). MOVENTRA never auto-confirms payments.</p>
         </div>
       )}
 
@@ -374,7 +374,7 @@ export default function Admin() {
               </div>
               <div className="tiny muted mb-1">Reported by {c.reporter_name} about {c.target_type} {c.target_name ? `(${c.target_name})` : `#${c.target_id}`} · {fmtDateTime(c.created_at)}</div>
               {c.details && <p className="small" style={{ margin: 0 }}>"{c.details}"</p>}
-              {c.resolution && <div className="small" style={{ color: 'var(--green-700)' }}>Resolution: {c.resolution}</div>}
+              {c.resolution && <div className="small" style={{ color: 'var(--brand-700)' }}>Resolution: {c.resolution}</div>}
               {['open', 'in_review'].includes(c.status) && (
                 <div className="row mt-1" style={{ gap: 6 }}>
                   <button className="btn btn-outline btn-sm" onClick={() => resolveComplaint(c, 'in_review')}>Mark in review</button>
@@ -395,12 +395,12 @@ export default function Admin() {
             <tbody>
               {reviews.map((r) => (
                 <tr key={r.id}>
-                  <td className="small">{r.reviewer_name}</td>
-                  <td className="small">{r.reviewee_name}</td>
-                  <td className="small">{'★'.repeat(r.rating)}</td>
-                  <td className="small" style={{ maxWidth: 260 }}>{r.comment}</td>
-                  <td><StatusPill status={r.status} /></td>
-                  <td>{r.status === 'published'
+                  <td className="small" data-label="Reviewer">{r.reviewer_name}</td>
+                  <td className="small" data-label="Reviewee">{r.reviewee_name}</td>
+                  <td className="small" data-label="Rating">{'★'.repeat(r.rating)}</td>
+                  <td className="small" data-label="Comment" style={{ maxWidth: 260 }}>{r.comment}</td>
+                  <td data-label="Status"><StatusPill status={r.status} /></td>
+                  <td className="actions">{r.status === 'published'
                     ? <button className="btn btn-danger btn-sm" onClick={() => moderateReview(r, 'hidden')}>Hide</button>
                     : <button className="btn btn-outline btn-sm" onClick={() => moderateReview(r, 'published')}>Publish</button>}</td>
                 </tr>
@@ -465,11 +465,11 @@ export default function Admin() {
             <tbody>
               {audit.map((a) => (
                 <tr key={a.id}>
-                  <td className="tiny muted" style={{ whiteSpace: 'nowrap' }}>{fmtDateTime(a.created_at)}</td>
-                  <td className="small">{a.actor_name || 'system'}</td>
-                  <td className="small">{a.action}</td>
-                  <td className="tiny muted">{a.entity_type}{a.entity_id ? ` #${a.entity_id}` : ''}</td>
-                  <td className="tiny muted" style={{ maxWidth: 320, wordBreak: 'break-all' }}>{a.details}</td>
+                  <td className="tiny muted" data-label="When">{fmtDateTime(a.created_at)}</td>
+                  <td className="small" data-label="Actor">{a.actor_name || 'system'}</td>
+                  <td className="small" data-label="Action">{a.action}</td>
+                  <td className="tiny muted" data-label="Entity">{a.entity_type}{a.entity_id ? ` #${a.entity_id}` : ''}</td>
+                  <td className="tiny muted" data-label="Details" style={{ maxWidth: 320, overflowWrap: 'anywhere' }}>{a.details}</td>
                 </tr>
               ))}
             </tbody>

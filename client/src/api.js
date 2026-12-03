@@ -1,4 +1,4 @@
-/* MOBILORA API client.
+/* MOVENTRA API client.
  * Same-origin by default (single-host deploy or Vite dev proxy).
  * For split deployments (e.g. Vercel frontend + separate API host) set
  * VITE_API_BASE at build time, e.g. VITE_API_BASE=https://api.mobilora.zm */

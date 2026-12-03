@@ -1,4 +1,4 @@
-/** MOBILORA — property listings (rental marketplace). */
+/** MOVENTRA — property listings (rental marketplace). */
 import { Router } from 'express';
 import { db, logAudit } from '../db.js';
 import { requireAuth, requireProviderKind } from '../middleware/auth.js';
@@ -43,7 +43,7 @@ function decorate(p, viewerId) {
     ...p,
     photos: JSON.parse(p.photos || '[]'),
     facilities: JSON.parse(p.facilities || '[]'),
-    owner_name: owner?.name ?? 'MOBILORA partner',
+    owner_name: owner?.name ?? 'MOVENTRA partner',
     owner_phone: p.contact_visible ? owner?.phone ?? null : null,
     owner_rating: rating,
     owner_reviews: reviews,

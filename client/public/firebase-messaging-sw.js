@@ -1,4 +1,4 @@
-/* MOBILORA — FCM messaging service worker (background push).
+/* MOVENTRA — FCM messaging service worker (background push).
    Kept separate from the PWA shell sw.js: FCM registers it under
    /firebase-cloud-messaging-push-scope. Compat SDK from gstatic,
    version pinned to the installed firebase npm release. */
@@ -18,7 +18,7 @@ firebase.initializeApp({
 const messaging = firebase.messaging();
 
 messaging.onBackgroundMessage((payload) => {
-  const title = (payload.notification && payload.notification.title) || (payload.data && payload.data.title) || 'MOBILORA';
+  const title = (payload.notification && payload.notification.title) || (payload.data && payload.data.title) || 'MOVENTRA';
   const body = (payload.notification && payload.notification.body) || (payload.data && payload.data.body) || '';
   const link = (payload.data && payload.data.link) || '/';
   self.registration.showNotification(title, {

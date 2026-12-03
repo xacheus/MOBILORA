@@ -11,9 +11,12 @@
     "build": "vite build",
     "start": "node server/index.js",
     "seed": "node server/seed.js --force",
-    "seed:reset": "node server/seed.js --reset"
+    "seed:reset": "node server/seed.js --reset",
+    "qc:responsive": "node scripts/audit-responsive.mjs"
   },
   "dependencies": {
+    "@fontsource/fraunces": "^5.3.0",
+    "@fontsource/inter": "^5.3.0",
     "bcryptjs": "^2.4.3",
     "express": "^4.21.2",
     "firebase": "^13.4.0",
@@ -27,6 +30,7 @@
     "@vitejs/plugin-react": "^4.3.4",
     "concurrently": "^9.1.2",
     "lucide-react": "^0.469.0",
+    "playwright": "^1.65.2",
     "vite": "^5.4.11"
   },
   "engines": {

@@ -1,5 +1,5 @@
 /**
- * MOBILORA — seed script.
+ * MOVENTRA — seed script.
  *   node server/seed.js            → seeds only if the database is empty
  *   node server/seed.js --force    → seeds even if data exists (adds demo content)
  *   node server/seed.js --reset    → deletes the DB and reseeds from scratch
@@ -23,7 +23,7 @@ import { execFileSync } from 'node:child_process';
 import bcrypt from 'bcryptjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const DB_PATH = process.env.MOBILORA_DB || path.join(__dirname, 'data', 'mobilora.db');
+const DB_PATH = process.env.MOVENTRA_DB || path.join(__dirname, 'data', 'mobilora.db');
 const RESET = process.argv.includes('--reset');
 const FORCE = process.argv.includes('--force');
 
@@ -79,7 +79,7 @@ try {
   /* ---------------- Users ---------------- */
   const users = [
     // email, name, phone, admin, home location
-    ['admin@mobilora.zm', 'MOBILORA Admin', '+260 97 100 0000', 1, 'Lusaka'],
+    ['admin@mobilora.zm', 'MOVENTRA Admin', '+260 97 100 0000', 1, 'Lusaka'],
     ['joseph@mobilora.zm', 'Joseph Phiri', '+260 97 234 5678', 0, 'Chama'],
     ['bright@mobilora.zm', 'Bright Banda', '+260 96 333 2211', 0, 'Chipata'],
     ['samuel@mobilora.zm', 'Samuel Mwansa', '+260 95 555 8765', 0, 'Kabwe'],
@@ -422,7 +422,7 @@ try {
     .run(uid.admin, 'settings.seeded', 'settings', null, J({ note: 'Initial platform settings applied' }), daysAgo(30));
 
   txCommit.run();
-  console.log(`\n✅ Seeded MOBILORA demo data:`);
+  console.log(`\n✅ Seeded MOVENTRA demo data:`);
   console.log(`   users: ${db.prepare('SELECT COUNT(*) n FROM users').get().n}`);
   console.log(`   vehicles: ${db.prepare('SELECT COUNT(*) n FROM vehicles').get().n}`);
   console.log(`   properties: ${db.prepare('SELECT COUNT(*) n FROM properties').get().n}`);

@@ -31,8 +31,8 @@ export function ConversationList() {
                     <strong className="small">{c.other_name}</strong>
                     <span className="tiny muted">{timeAgo(c.last_at || c.created_at)}</span>
                   </div>
-                  {c.subject?.type === 'booking' && <div className="tiny" style={{ color: 'var(--blue-700)' }}>Booking {c.subject.ref} · {c.subject.pickup} → {c.subject.destination}</div>}
-                  {c.subject?.type === 'property' && <div className="tiny" style={{ color: 'var(--violet-700)' }}>Property: {c.subject.title}</div>}
+                  {c.subject?.type === 'booking' && <div className="tiny" style={{ color: 'var(--info-700)' }}>Booking {c.subject.ref} · {c.subject.pickup} → {c.subject.destination}</div>}
+                  {c.subject?.type === 'property' && <div className="tiny" style={{ color: 'var(--brand-600)' }}>Property: {c.subject.title}</div>}
                   <div className="small muted" style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                     {c.last_message || 'No messages yet'}
                   </div>

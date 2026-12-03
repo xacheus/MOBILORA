@@ -1,10 +1,11 @@
-/* MOBILORA route tree. */
+/* MOVENTRA route tree. */
 import React from 'react';
 import { Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom';
 import { TopNav, BottomNav, Footer } from './components/Layout.jsx';
 import { ToastHost, useAuth } from './store.jsx';
 import { Spinner } from './components/ui.jsx';
 import Home from './pages/Home.jsx';
+import Explore from './pages/Explore.jsx';
 import TransportSearch from './pages/TransportSearch.jsx';
 import VehicleDetail from './pages/VehicleDetail.jsx';
 import PropertySearch from './pages/PropertySearch.jsx';
@@ -44,6 +45,7 @@ export default function App() {
     <Routes>
       <Route element={<Shell />}>
         <Route index element={<Home />} />
+        <Route path="explore" element={<Explore />} />
         <Route path="transport" element={<TransportSearch />} />
         <Route path="transport/:id" element={<VehicleDetail />} />
         <Route path="properties" element={<PropertySearch />} />

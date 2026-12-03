@@ -1,4 +1,4 @@
-/** MOBILORA — administration dashboard APIs. */
+/** MOVENTRA — administration dashboard APIs. */
 import { Router } from 'express';
 import { db, allSettings, setSetting, logAudit } from '../db.js';
 import { requireAdmin } from '../middleware/auth.js';
@@ -65,7 +65,7 @@ router.post('/users/:id/unsuspend', (req, res) => {
   const u = db.prepare('SELECT * FROM users WHERE id = ?').get(Number(req.params.id));
   if (!u) return res.status(404).json({ error: 'User not found.' });
   db.prepare('UPDATE users SET suspended = 0, suspend_reason = NULL WHERE id = ?').run(u.id);
-  notify(u.id, 'account', 'Account reinstated', 'Your MOBILORA account has been reinstated.');
+  notify(u.id, 'account', 'Account reinstated', 'Your MOVENTRA account has been reinstated.');
   logAudit(req.user.id, 'user.unsuspended', 'user', u.id);
   res.json({ ok: true });
 });

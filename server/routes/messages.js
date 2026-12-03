@@ -1,4 +1,4 @@
-/** MOBILORA — in-app messaging & notifications. */
+/** MOVENTRA — in-app messaging & notifications. */
 import { Router } from 'express';
 import { db } from '../db.js';
 import { requireAuth } from '../middleware/auth.js';

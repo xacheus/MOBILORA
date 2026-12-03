@@ -1,0 +1,53 @@
+name: Responsive QC
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Seed demo database
+        run: node server/seed.js --reset
+
+      - name: Build client
+        run: npx vite build
+
+      - name: Install headless Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Start server
+        run: |
+          node server/index.js > server.log 2>&1 &
+          for i in $(seq 1 30); do
+            if curl -sf http://localhost:3000/api/health > /dev/null; then echo "API up"; break; fi
+            sleep 1
+          done
+          curl -sf http://localhost:3000/api/health || (cat server.log && exit 1)
+
+      - name: Run responsive audit
+        run: node scripts/audit-responsive.mjs --base http://localhost:3000 --out qc-report
+
+      - name: Upload QC report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: responsive-qc-report
+          path: |
+            qc-report.md
+            qc-report.json
+          if-no-files-found: warn

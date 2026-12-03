@@ -168,7 +168,7 @@ export default function Landlord() {
                   <tbody>
                     {props.map((p) => (
                       <tr key={p.id}>
-                        <td>
+                        <td data-label="Property">
                           <div className="row" style={{ gap: 8 }}>
                             {p.photos?.[0] && <img src={mediaUrl(p.photos[0])} alt="" style={{ width: 46, height: 34, objectFit: 'cover', borderRadius: 6 }} />}
                             <div>
@@ -177,11 +177,11 @@ export default function Landlord() {
                             </div>
                           </div>
                         </td>
-                        <td className="small">{catLabel(PROPERTY_CATEGORIES, p.category)}</td>
-                        <td className="small bold">{fmtZMW(p.rent)}<span className="tiny muted">/mo</span></td>
-                        <td className="small">{p.views}</td>
-                        <td><StatusPill status={p.status} /></td>
-                        <td>
+                        <td className="small" data-label="Type">{catLabel(PROPERTY_CATEGORIES, p.category)}</td>
+                        <td className="small bold" data-label="Rent">{fmtZMW(p.rent)}<span className="tiny muted">/mo</span></td>
+                        <td className="small" data-label="Views">{p.views}</td>
+                        <td data-label="Status"><StatusPill status={p.status} /></td>
+                        <td className="actions">
                           <div className="row" style={{ gap: 4, justifyContent: 'flex-end' }}>
                             <button className="btn btn-ghost btn-sm" onClick={() => openEdit(p)}>Edit</button>
                             {p.status === 'active' && <button className="btn btn-ghost btn-sm" onClick={() => setStatus(p, 'paused')} title="Pause"><Pause size={14} /></button>}
@@ -221,7 +221,7 @@ export default function Landlord() {
                       {a.household && <>Household: {a.household} · </>}
                       Applied {fmtDate(a.created_at)}
                     </div>
-                    {a.landlord_note && <div className="tiny" style={{ color: 'var(--green-700)' }}>Your note: {a.landlord_note}</div>}
+                    {a.landlord_note && <div className="tiny" style={{ color: 'var(--brand-700)' }}>Your note: {a.landlord_note}</div>}
                     {!['approved', 'rejected'].includes(a.status) && (
                       <div className="row wrapx mt-1">
                         <button className="btn btn-primary btn-sm" onClick={() => decideApp(a, 'approved')}>Approve</button>
@@ -294,7 +294,7 @@ export default function Landlord() {
             <Field label="Facilities">
               <div className="facility-chips">
                 {facilities.map((f) => (
-                  <button type="button" key={f} className="chip" style={pForm.facilities.includes(f) ? { background: 'var(--green-800)', color: '#fff', borderColor: 'var(--green-800)' } : {}}
+                  <button type="button" key={f} className="chip" style={pForm.facilities.includes(f) ? { background: 'var(--brand-800)', color: '#fff', borderColor: 'var(--brand-800)' } : {}}
                     onClick={() => toggleFacility(f)}>{f}</button>
                 ))}
               </div>
@@ -324,7 +324,7 @@ export default function Landlord() {
                 <option value="mtn_momo">MTN Mobile Money</option>
                 <option value="airtel_momo">Airtel Money</option>
                 <option value="bank_transfer">Bank transfer</option>
-                <option value="cash">Cash at MOBILORA office</option>
+                <option value="cash">Cash at MOVENTRA office</option>
               </select>
             </Field>
             <button className="btn btn-primary btn-block" disabled={busy}>Request featuring</button>

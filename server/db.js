@@ -1,5 +1,5 @@
 /**
- * MOBILORA — database layer (SQLite via Node's built-in node:sqlite).
+ * MOVENTRA — database layer (SQLite via Node's built-in node:sqlite).
  * Zero native dependencies; the file lives in server/data/mobilora.db
  */
 import { DatabaseSync } from 'node:sqlite';
@@ -371,7 +371,7 @@ export function logAudit(actorId, action, entityType = null, entityId = null, de
 }
 
 export const DEFAULT_SETTINGS = {
-  platform_name: 'MOBILORA',
+  platform_name: 'MOVENTRA',
   launch_location: 'Chama District, Zambia',
   commission_percent: 10,             // on completed transport bookings
   deposit_percent: 30,                // suggested deposit share
@@ -404,3 +404,11 @@ for (const [k, v] of Object.entries(DEFAULT_SETTINGS)) {
   const exists = db.prepare('SELECT 1 FROM settings WHERE key = ?').get(k);
   if (!exists) setSetting(k, v);
 }
+
+// One-time rebrand migration (2026-12): MOBILORA → MOVENTRA.
+// Only touches the stored platform name and seeded demo display names — no schema or data loss.
+// Note: settings values are JSON-encoded, so match the quoted form too.
+try {
+  db.prepare("UPDATE settings SET value = '\"MOVENTRA\"' WHERE key = 'platform_name' AND value IN ('MOBILORA', '\"MOBILORA\"')").run();
+  db.prepare("UPDATE users SET name = 'MOVENTRA Admin' WHERE email = 'admin@mobilora.zm' AND name = 'MOBILORA Admin'").run();
+} catch { /* non-fatal */ }

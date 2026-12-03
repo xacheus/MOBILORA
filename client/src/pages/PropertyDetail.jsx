@@ -81,13 +81,30 @@ export default function PropertyDetail() {
       <Link to="/properties" className="btn btn-ghost btn-sm mb-2"><ArrowLeft size={14} /> Back to properties</Link>
 
       <div className="gallery mb-2">
-        <div className="main">{photos[shot] ? <img src={mediaUrl(photos[shot])} alt={p.title} /> : <div className="skeleton" style={{ height: '100%' }} />}</div>
-        <div className="side">
-          {photos.slice(1, 3).map((ph, i) => (
-            <img key={i} src={mediaUrl(ph)} alt="" onClick={() => setShot(i + 1)} style={{ cursor: 'pointer' }} />
-          ))}
-          {photos.length < 2 && <img src={mediaUrl(photos[0])} alt="" style={{ filter: 'brightness(.7)' }} onClick={() => setShot(0)} />}
+        {/* Desktop: mosaic with click-to-expand */}
+        <div className="gallery-desktop">
+          <div className="main">{photos[shot] ? <img src={mediaUrl(photos[shot])} alt={p.title} /> : <div className="skeleton" style={{ height: '100%' }} />}</div>
+          <div className="side">
+            {photos.slice(1, 3).map((ph, i) => (
+              <img key={i} src={mediaUrl(ph)} alt="" onClick={() => setShot(i + 1)} style={{ cursor: 'pointer' }} />
+            ))}
+            {photos.length < 2 && photos[0] && <img src={mediaUrl(photos[0])} alt="" style={{ filter: 'brightness(.7)', cursor: 'pointer' }} onClick={() => setShot(0)} />}
+            {photos.length > 3 && (
+              <button className="more" onClick={() => setShot(3)}>+{photos.length - 3} more</button>
+            )}
+          </div>
         </div>
+        {/* Mobile: swipeable photo strip (deliberate horizontal-scroll component) */}
+        {photos.length > 0 && (
+          <div className="gallery-swipe">
+            <div className="track">
+              {photos.map((ph, i) => <img key={i} src={mediaUrl(ph)} alt={`${p.title} — photo ${i + 1}`} loading={i === 0 ? 'eager' : 'lazy'} />)}
+            </div>
+            {photos.length > 1 && (
+              <div className="dots">{photos.map((_, i) => <i key={i} className={i === shot ? 'on' : ''} />)}</div>
+            )}
+          </div>
+        )}
       </div>
 
       <div className="detail-grid">
@@ -101,9 +118,16 @@ export default function PropertyDetail() {
           <h1 style={{ marginBottom: 6 }}>{p.title}</h1>
           <div className="row wrapx muted small mb-2" style={{ gap: 12 }}>
             <span><MapPin size={13} style={{ verticalAlign: -2 }} /> {p.address || p.town}{p.location_name ? ` · ${p.location_name}` : ''}</span>
-            {p.bedrooms > 0 && <span><BedDouble size={13} style={{ verticalAlign: -2 }} /> {p.bedrooms} bedroom{p.bedrooms > 1 ? 's' : ''}</span>}
-            {p.bathrooms ? <span><Bath size={13} style={{ verticalAlign: -2 }} /> {p.bathrooms} bathroom{p.bathrooms > 1 ? 's' : ''}</span> : null}
-            {p.available_from && <span><CalendarDays size={13} style={{ verticalAlign: -2 }} /> Available {fmtDate(p.available_from)}</span>}
+          </div>
+
+          {/* Key facts — answers "does it fit?" above the fold */}
+          <div className="facts-bar mb-2">
+            <div className="fact"><div className="k">Rent</div><div className="v">{fmtZMW(p.rent)}<span className="tiny muted"> /mo</span></div></div>
+            <div className="fact"><div className="k">Type</div><div className="v">{catLabel(PROPERTY_CATEGORIES, p.category)}</div></div>
+            {p.bedrooms > 0 ? <div className="fact"><div className="k">Bedrooms</div><div className="v">{p.bedrooms}</div></div> : null}
+            {p.bathrooms ? <div className="fact"><div className="k">Bathrooms</div><div className="v">{p.bathrooms}</div></div> : null}
+            {p.deposit > 0 ? <div className="fact"><div className="k">Deposit</div><div className="v">{fmtZMW(p.deposit)}</div></div> : null}
+            {p.available_from ? <div className="fact"><div className="k">Available</div><div className="v">{fmtDate(p.available_from)}</div></div> : null}
           </div>
 
           {p.description && <div className="card card-pad mb-2"><h3>About this property</h3><p style={{ margin: 0, whiteSpace: 'pre-wrap' }}>{p.description}</p></div>}
@@ -159,8 +183,8 @@ export default function PropertyDetail() {
                 <CalendarDays size={15} /> Request a viewing
               </button>
             )}
-            <button className={`btn btn-block ${p.is_favorite ? 'btn-amber' : 'btn-outline'}`} onClick={toggleFav}>
-              <Heart size={15} fill={p.is_favorite ? 'currentColor' : 'none'} /> {p.is_favorite ? 'Saved' : 'Save to favourites'}
+            <button className={`btn btn-block ${p.is_favorite ? 'btn-accent' : 'btn-outline'}`} onClick={toggleFav}>
+              <Heart size={15} fill={p.is_favorite ? 'currentColor' : 'none'} /> {p.is_favorite ? 'Saved' : 'Save listing'}
             </button>
             <button className="btn btn-ghost btn-sm btn-block mt-1" onClick={() => (user ? setReport(true) : nav('/login'))}>
               <Flag size={13} /> Report suspicious listing
@@ -180,6 +204,21 @@ export default function PropertyDetail() {
           <div className="grid cols-3">{data.others.map((o) => <PropertyCard key={o.id} p={o} />)}</div>
         </>
       )}
+
+      {/* Sticky mobile CTA — price + single primary action, always reachable */}
+      <div className="cta-bar">
+        <div className="price-col grow">
+          <div className="price-big" style={{ fontSize: 18 }}>{fmtZMW(p.rent)}<span className="tiny muted" style={{ fontWeight: 600 }}> /mo</span></div>
+          <div className="tiny muted">{p.town || p.location_name}</div>
+        </div>
+        {p.my_application ? (
+          <div className="small" style={{ flexShrink: 0 }}>Applied · <StatusPill status={p.my_application.status} /></div>
+        ) : (
+          <button className="btn btn-primary btn-lg" style={{ flexShrink: 0 }} onClick={() => (user ? setApplying(true) : nav('/login'))}>
+            Apply
+          </button>
+        )}
+      </div>
 
       {viewing && (
         <Modal title="Request a viewing" onClose={() => setViewing(null)}>

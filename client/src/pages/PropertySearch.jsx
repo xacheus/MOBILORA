@@ -5,7 +5,7 @@ import { Search, Building2 } from 'lucide-react';
 import { api, PROPERTY_CATEGORIES } from '../api.js';
 import { useLoc } from '../store.jsx';
 import { PropertyCard } from '../components/cards.jsx';
-import { Empty, Spinner } from '../components/ui.jsx';
+import { Empty, CardSkeletonGrid } from '../components/ui.jsx';
 
 export default function PropertySearch() {
   const [params, setParams] = useSearchParams();
@@ -90,11 +90,19 @@ export default function PropertySearch() {
         </div>
       </form>
 
-      {loading ? <Spinner /> : data.properties.length ? (
+      <div className="chip-row mb-2" role="group" aria-label="Quick types">
+        <button className={`chip ${category === 'all' ? 'on' : ''}`} onClick={() => set({ category: 'all' })}>All types</button>
+        {[['bedsitter', 'Bedsitter'], ['self_contained', 'Self-contained'], ['two_bedroom', '2-bedroom'], ['family_house', 'Family house'], ['shop', 'Shop'], ['land', 'Land']].map(([id, label]) => (
+          <button key={id} className={`chip ${category === id ? 'on' : ''}`} onClick={() => set({ category: id })}>{label}</button>
+        ))}
+      </div>
+
+      {loading ? <CardSkeletonGrid count={6} /> : data.properties.length ? (
         <div className="grid cols-3">{data.properties.map((p) => <PropertyCard key={p.id} p={p} />)}</div>
       ) : (
         <Empty icon={<Search size={34} />} title="No properties match your search"
-          hint="Try another location, type or budget." />
+          hint="Try another location, type or budget."
+          action={<button className="btn btn-outline" onClick={() => setParams({}, { replace: true })}>Clear filters</button>} />
       )}
     </div>
   );

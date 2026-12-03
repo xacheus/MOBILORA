@@ -3,6 +3,7 @@ import React, { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Truck, Building2, ShieldCheck } from 'lucide-react';
 import { useAuth } from '../store.jsx';
+import { api } from '../api.js';
 import { Field } from '../components/ui.jsx';
 
 export function Login() {
@@ -34,11 +35,11 @@ export function Login() {
           <button className="btn btn-primary btn-block btn-lg" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</button>
         </form>
         <p className="small center mt-2" style={{ margin: '14px 0 0' }}>
-          New to MOBILORA? <Link to="/register">Create a free account</Link>
+          New to MOVENTRA? <Link to="/register">Create a free account</Link>
         </p>
       </div>
 
-      <div className="card card-pad mt-2" style={{ background: 'var(--green-50)' }}>
+      <div className="card card-pad mt-2" style={{ background: 'var(--brand-50)' }}>
         <strong className="small">Demo accounts</strong>
         <p className="tiny muted" style={{ margin: '4px 0 8px' }}>Password for all demo accounts: <span className="ref-code">Password123!</span></p>
         <div className="col" style={{ gap: 4 }}>

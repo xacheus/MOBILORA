@@ -1,4 +1,4 @@
-/** MOBILORA — property interactions: rental applications & viewing requests. */
+/** MOVENTRA — property interactions: rental applications & viewing requests. */
 import { Router } from 'express';
 import { db, logAudit } from '../db.js';
 import { requireAuth } from '../middleware/auth.js';

@@ -1,13 +1,13 @@
 {
-  "name": "MOBILORA — Transport & Property Marketplace",
-  "short_name": "MOBILORA",
-  "description": "Book trusted transport and rent homes across Zambia. Launching in Chama District.",
+  "name": "MOVENTRA — Transport, Delivery & Property Marketplace",
+  "short_name": "MOVENTRA",
+  "description": "Book trusted transport and deliveries, rent homes, find land and commercial space across Zambia. Launching in Chama District.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
   "orientation": "portrait-primary",
-  "background_color": "#f6f8f7",
-  "theme_color": "#0e5c43",
+  "background_color": "#f6f6f4",
+  "theme_color": "#0b3d2e",
   "lang": "en",
   "categories": ["travel", "business"],
   "icons": [

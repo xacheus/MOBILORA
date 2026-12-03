@@ -21,7 +21,7 @@ export default function Favorites() {
   if (!data) return <Spinner />;
   return (
     <div className="wrap" style={{ paddingTop: 22 }}>
-      <h1>Saved items</h1>
+      <h1>Saved listings</h1>
       {data.vehicles.length === 0 && data.properties.length === 0 && (
         <Empty icon={<Heart size={34} />} title="Nothing saved yet"
           hint="Tap the heart on any listing to keep it here." />
