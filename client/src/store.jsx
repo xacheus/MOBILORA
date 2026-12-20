@@ -16,7 +16,9 @@ export function AppProviders({ children }) {
   const refresh = useCallback(async () => {
     try {
       const data = await api.get('/api/auth/me');
-      setSession({ ...data, loading: false });
+      // Defaults first so a null/HTML body can never leave the session
+      // shapeless (which would crash consumers reading user/profiles/admin).
+      setSession({ user: null, profiles: [], admin: false, subscription: null, ...(data || {}), loading: false });
       return data;
     } catch {
       setSession({ user: null, profiles: [], admin: false, subscription: null, loading: false });
@@ -32,7 +34,7 @@ export function AppProviders({ children }) {
 
   useEffect(() => { refresh(); }, [refresh]);
   useEffect(() => {
-    api.get('/api/locations').then((d) => setLocations(d.locations)).catch(() => {});
+    api.get('/api/locations').then((d) => setLocations(Array.isArray(d?.locations) ? d.locations : [])).catch(() => {});
   }, []);
   useEffect(() => { localStorage.setItem('mobilora_loc', String(locationId)); }, [locationId]);
 

@@ -35,11 +35,15 @@ export default function Home() {
       api.get('/api/vehicles?sort=newest').catch(() => ({ vehicles: [] })),
       api.get('/api/properties?sort=newest').catch(() => ({ properties: [] })),
     ]).then(([vs, ps]) => {
-      setFeaturedV(vs.vehicles.filter((v) => v.is_featured).slice(0, 3));
-      setFeaturedP(ps.properties.filter((p) => p.is_featured).slice(0, 3));
+      // Tolerate a non-JSON/HTML response (e.g. SPA rewrite swallowing /api/*):
+      // an exception here used to abort this handler and leave the page half-wired.
+      const vehicles = Array.isArray(vs?.vehicles) ? vs.vehicles : [];
+      const properties = Array.isArray(ps?.properties) ? ps.properties : [];
+      setFeaturedV(vehicles.filter((v) => v.is_featured).slice(0, 3));
+      setFeaturedP(properties.filter((p) => p.is_featured).slice(0, 3));
       // Interleave newest transport + property listings for the "recently added" rail.
-      const a = vs.vehicles.slice(0, 4).map((v) => ({ kind: 'v', item: v }));
-      const b = ps.properties.slice(0, 4).map((p) => ({ kind: 'p', item: p }));
+      const a = vehicles.slice(0, 4).map((v) => ({ kind: 'v', item: v }));
+      const b = properties.slice(0, 4).map((p) => ({ kind: 'p', item: p }));
       setRecent([...a.slice(0, 2), ...b.slice(0, 2), ...a.slice(2, 3), ...b.slice(2, 3)]);
     }).finally(() => setLoading(false));
   }, []);
